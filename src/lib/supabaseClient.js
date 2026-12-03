@@ -19,5 +19,10 @@ export const supabase = createClient(
       persistSession: true,
       autoRefreshToken: true,
     },
+    // Latido del realtime en un Web Worker (dic 2026): en una pestaña en
+    // segundo plano el navegador frena los temporizadores, el latido no salía
+    // y el servidor cortaba la conexión — los avisos de la clase en vivo que
+    // llegaban en ese rato se perdían.
+    realtime: { worker: true },
   }
 )

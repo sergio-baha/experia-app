@@ -244,7 +244,38 @@ export const subscribeCourseSessions = (courseId, cb) =>
     .on('postgres_changes', { event: '*', schema: 'public', table: 'live_sessions', filter: `course_id=eq.${courseId}` },
         () => cb())
     .subscribe()
-export const unsubscribe = (ch) => { if (ch) supabase.removeChannel(ch) }
+export const unsubscribe = (ch) => { if (ch) { ch._experiaCleanup?.(); supabase.removeChannel(ch) } }
+
+// Avisos urgentes del estudiante (dejó la clase, volvió, cerró): van por el
+// socket Y por la API REST de broadcast con `keepalive` (dic 2026). Al cambiar
+// de app en el celular, el navegador congela la página enseguida y el mensaje
+// del socket podía salir recién al volver — el profesor veía el aviso tarde.
+// Una petición keepalive el navegador la termina aunque congele la página.
+// Cada aviso lleva `mid`; quien escucha descarta el duplicado.
+const RT_URL = import.meta.env.VITE_SUPABASE_URL + '/realtime/v1/api/broadcast'
+const RT_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+const newMid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
+const sendUrgent = (ch, topic, event, payload) => {
+  const msg = { ...payload, mid: newMid() }
+  try { ch.send({ type: 'broadcast', event, payload: msg }).catch(() => {}) } catch (_) {}
+  try {
+    fetch(RT_URL, { method: 'POST', keepalive: true,
+      headers: { apikey: RT_KEY, Authorization: 'Bearer ' + RT_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ topic, event, payload: msg, private: false }] }) }).catch(() => {})
+  } catch (_) {}
+}
+// Deja pasar cada `mid` una sola vez (los mensajes sin mid, siempre).
+const onceByMid = (cb) => {
+  const seen = new Set()
+  return (payload) => {
+    if (payload?.mid) {
+      if (seen.has(payload.mid)) return
+      seen.add(payload.mid)
+      if (seen.size > 500) seen.delete(seen.values().next().value)
+    }
+    cb(payload)
+  }
+}
 
 // --- Salidas de la pestaña durante una pregunta (nov 2026) ---
 // Canal de broadcast de Realtime: el estudiante avisa cuando deja la pestaña
@@ -252,20 +283,18 @@ export const unsubscribe = (ch) => { if (ch) supabase.removeChannel(ch) }
 // profesor escucha. No pasa por tablas ni RLS (sin migración) y no se guarda:
 // solo lo ve el profesor que tiene el panel abierto en ese momento.
 const focusTopic = (sessionId) => 'live-focus-' + sessionId
-export const subscribeFocus = (sessionId, cb) =>
-  freshChannel(focusTopic(sessionId))
-    .on('broadcast', { event: 'focus' }, ({ payload }) => payload && cb(payload))
+export const subscribeFocus = (sessionId, cb) => {
+  const once = onceByMid(cb)
+  return freshChannel(focusTopic(sessionId))
+    .on('broadcast', { event: 'focus' }, ({ payload }) => payload && once(payload))
     .subscribe()
+}
 export const openFocusReporter = (sessionId) => {
   const ch = freshChannel(focusTopic(sessionId))
-  let ready = false
-  const queue = []
-  const push = (payload) => ch.send({ type: 'broadcast', event: 'focus', payload }).catch(() => {})
-  ch.subscribe(status => {
-    if (status === 'SUBSCRIBED') { ready = true; queue.splice(0).forEach(push) }
-  })
+  ch.subscribe()
+  // Sin esperar la suscripción: la copia por REST no la necesita.
   return {
-    send: (payload) => { if (ready) push(payload); else queue.push(payload) },
+    send: (payload) => sendUrgent(ch, focusTopic(sessionId), 'focus', payload),
     close: () => supabase.removeChannel(ch),
   }
 }
@@ -356,11 +385,16 @@ export const AULA_GONE_AWAY_MS = 120000
 
 // Profesor: cb({ pid, name, state }) por cada mensaje de un estudiante.
 export const watchClassPresence = (sessionId, cb) => {
+  const once = onceByMid(cb)
   const ch = freshChannel(aulaTopic(sessionId))
-    .on('broadcast', { event: 'aula' }, ({ payload }) => payload?.pid && cb(payload))
-  ch.subscribe(status => {
-    if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => {})
-  })
+    .on('broadcast', { event: 'aula' }, ({ payload }) => payload?.pid && once(payload))
+  const ping = () => ch.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => {})
+  ch.subscribe(status => { if (status === 'SUBSCRIBED') ping() })
+  // Al volver el profesor a su pestaña, todos responden con su estado actual:
+  // si algo se perdió mientras tanto, quien esté fuera aparece ya.
+  const onVis = () => { if (document.visibilityState === 'visible') ping() }
+  document.addEventListener('visibilitychange', onVis)
+  ch._experiaCleanup = () => document.removeEventListener('visibilitychange', onVis)
   return ch
 }
 
@@ -370,22 +404,33 @@ export const watchClassPresence = (sessionId, cb) => {
 // `active`: false cuando la clase ya terminó (deja de vigilar).
 export const useClassPresence = (sessionId, who, active = true) => {
   const [returns, setReturns] = React.useState(0)
-  const pid = who?.pid, name = who?.name
+  const pid = who?.pid
+  // Nombre y `active` van por ref: si fueran dependencias, un parpadeo de la
+  // sesión (una consulta que vuelve vacía) desarmaba y rearmaba el canal, y
+  // freshChannel podía devolver el canal que se estaba cerrando (queda mudo).
+  const nameRef = React.useRef(who?.name)
+  nameRef.current = who?.name
+  const activeRef = React.useRef(active)
+  activeRef.current = active
   React.useEffect(() => {
-    if (!sessionId || !pid || !active) return
-    const ch = freshChannel(aulaTopic(sessionId))
+    if (!sessionId || !pid) return
+    const topic = aulaTopic(sessionId)
+    const ch = freshChannel(topic)
     let ready = false
     const state = () => (isAwayNow() ? 'away' : 'here')
-    const send = (s = state()) => { if (ready) ch.send({ type: 'broadcast', event: 'aula', payload: { pid, name, state: s } }).catch(() => {}) }
+    const payload = (s) => ({ pid, name: nameRef.current, state: s })
+    const send = (s = state()) => { if (ready && activeRef.current) ch.send({ type: 'broadcast', event: 'aula', payload: payload(s) }).catch(() => {}) }
+    // Salir, volver o cerrar: en el acto, también por REST (ver sendUrgent).
+    const sendNow = (s) => { if (activeRef.current) sendUrgent(ch, topic, 'aula', payload(s)) }
     ch.on('broadcast', { event: 'ping' }, () => send())
     ch.subscribe(status => { if (status === 'SUBSCRIBED') { ready = true; send() } })
     const beat = setInterval(() => send(), AULA_BEAT_MS)
     const stopAway = watchAway(away => {
-      send(away ? 'away' : 'here')
-      if (!away) setReturns(n => n + 1)
+      sendNow(away ? 'away' : 'here')
+      if (!away && activeRef.current) setReturns(n => n + 1)
     })
-    const onUnload = (e) => { e.preventDefault(); e.returnValue = '' }
-    const onHide = () => send('bye') // cerrar la pestaña o recargar (mejor esfuerzo)
+    const onUnload = (e) => { if (activeRef.current) { e.preventDefault(); e.returnValue = '' } }
+    const onHide = () => sendNow('bye') // cerrar la pestaña o recargar (mejor esfuerzo)
     window.addEventListener('beforeunload', onUnload)
     window.addEventListener('pagehide', onHide)
     return () => {
@@ -393,10 +438,10 @@ export const useClassPresence = (sessionId, who, active = true) => {
       window.removeEventListener('beforeunload', onUnload)
       window.removeEventListener('pagehide', onHide)
       clearInterval(beat)
-      send('bye')
+      sendNow('bye')
       setTimeout(() => supabase.removeChannel(ch), 300) // deja salir el 'bye'
     }
-  }, [sessionId, pid, name, active])
+  }, [sessionId, pid])
   return { returns, dismiss: () => setReturns(0) }
 }
 
