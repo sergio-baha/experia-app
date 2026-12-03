@@ -316,6 +316,37 @@ export const sendParentReports = async (sessionId, reports) => {
 // app), el profesor lo da por fuera de la clase. Sin tabla ni migración, y no
 // se guarda: si el profesor recarga el panel, se pierde el conteo.
 // Carga: 1 mensaje cada 15 s por estudiante (2.000 conectados ≈ 135 msg/s).
+// ¿El estudiante dejó la clase? (dic 2026) `visibilitychange` solo salta al
+// cambiar de PESTAÑA o minimizar: con Alt+Tab a otro programa u otra ventana
+// del navegador la página sigue "visible" y no avisaba nada. Por eso también
+// cuenta la ventana sin foco (blur). Excepción: el foco dentro de un iframe de
+// la propia página (un video incrustado) no es salir de la clase.
+export const isAwayNow = () =>
+  document.visibilityState === 'hidden' ||
+  (typeof document.hasFocus === 'function' && !document.hasFocus() && document.activeElement?.tagName !== 'IFRAME')
+// cb(true) al salir, cb(false) al volver; solo en los cambios. Devuelve la limpieza.
+export const watchAway = (cb) => {
+  let away = isAwayNow()
+  let t = null
+  const check = () => {
+    const now = isAwayNow()
+    if (now !== away) { away = now; cb(now) }
+  }
+  // Pestaña oculta: al instante (el celular puede congelar la página enseguida).
+  // Foco: con una pausa corta, para que activeElement ya apunte al iframe.
+  const onVis = () => { clearTimeout(t); check() }
+  const onFocusChange = () => { clearTimeout(t); t = setTimeout(check, 150) }
+  document.addEventListener('visibilitychange', onVis)
+  window.addEventListener('blur', onFocusChange)
+  window.addEventListener('focus', onFocusChange)
+  return () => {
+    clearTimeout(t)
+    document.removeEventListener('visibilitychange', onVis)
+    window.removeEventListener('blur', onFocusChange)
+    window.removeEventListener('focus', onFocusChange)
+  }
+}
+
 const aulaTopic = (sessionId) => 'live-aula-' + sessionId
 export const AULA_BEAT_MS = 15000
 // Sin latido por este tiempo = fuera de la clase. Más largo si estaba en otra
@@ -344,25 +375,21 @@ export const useClassPresence = (sessionId, who, active = true) => {
     if (!sessionId || !pid || !active) return
     const ch = freshChannel(aulaTopic(sessionId))
     let ready = false
-    const state = () => (document.visibilityState === 'hidden' ? 'away' : 'here')
+    const state = () => (isAwayNow() ? 'away' : 'here')
     const send = (s = state()) => { if (ready) ch.send({ type: 'broadcast', event: 'aula', payload: { pid, name, state: s } }).catch(() => {}) }
     ch.on('broadcast', { event: 'ping' }, () => send())
     ch.subscribe(status => { if (status === 'SUBSCRIBED') { ready = true; send() } })
     const beat = setInterval(() => send(), AULA_BEAT_MS)
-    let away = document.visibilityState === 'hidden'
-    const onVis = () => {
-      const hidden = document.visibilityState === 'hidden'
-      send(hidden ? 'away' : 'here')
-      if (away && !hidden) setReturns(n => n + 1)
-      away = hidden
-    }
+    const stopAway = watchAway(away => {
+      send(away ? 'away' : 'here')
+      if (!away) setReturns(n => n + 1)
+    })
     const onUnload = (e) => { e.preventDefault(); e.returnValue = '' }
     const onHide = () => send('bye') // cerrar la pestaña o recargar (mejor esfuerzo)
-    document.addEventListener('visibilitychange', onVis)
     window.addEventListener('beforeunload', onUnload)
     window.addEventListener('pagehide', onHide)
     return () => {
-      document.removeEventListener('visibilitychange', onVis)
+      stopAway()
       window.removeEventListener('beforeunload', onUnload)
       window.removeEventListener('pagehide', onHide)
       clearInterval(beat)

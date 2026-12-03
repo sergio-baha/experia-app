@@ -2,7 +2,7 @@
 import { Confetti, RichText, QuestionText, useMobile, ZoomImg } from './ui.jsx'
 import {
   submitLiveAnswer, fetchSession, fetchAnswerCounts,
-  subscribeSession, unsubscribe, openFocusReporter, useStepParticipants, liveStepKey, LIVE_RESYNC_MS, readForfeits, markForfeit,
+  subscribeSession, unsubscribe, openFocusReporter, useStepParticipants, liveStepKey, LIVE_RESYNC_MS, readForfeits, markForfeit, watchAway,
 } from '../lib/liveClient.js'
 import { sCorrect, sWrong, sTick, sPodium, sBell, sSend, sTimeout, sSuspense, SUSPENSE_MS, primeAudio } from '../lib/sound.js'
 import { optionOrder, liveSeed } from '../lib/liveShuffle.js'
@@ -568,8 +568,9 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
     if (!watching) return
     let awayAt = null
     const who = { pid: participant.id, name: [participant.nombre, participant.apellido].filter(Boolean).join(' ') || 'Estudiante', key: focusKey }
-    const onVis = () => {
-      if (document.visibilityState === 'hidden') {
+    // Pestaña oculta o ventana sin foco (Alt+Tab a otro programa): watchAway.
+    return watchAway(away => {
+      if (away) {
         if (awayAt) return
         awayAt = Date.now()
         // Solo la primera salida de cada pregunta anula y avisa como tal.
@@ -581,9 +582,7 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
         awayAt = null
         reporter.current?.send({ ...who, state: 'back', ms })
       }
-    }
-    document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
+    })
   }, [watching, focusKey, participant.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!session) return <Center><p style={{ textAlign: 'center', color: 'var(--muted)' }}>Conectando…</p></Center>

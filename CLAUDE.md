@@ -1026,6 +1026,7 @@ Lógica pura y TEXTOS en `src/lib/liveReport.js`; bloques visuales en
   (👀) — en cualquier fase. El estudiante ve un aviso al volver y el navegador pide
   confirmación al cerrar. Las salidas van a la columna "Salió de la clase" del informe. Sin
   tabla: si el profesor recarga el panel, se pierde el conteo.
+  - ⚠️ **"Salir" = pestaña oculta O ventana sin foco** (`watchAway`/`isAwayNow` en `liveClient.js`, dic 2026). `visibilitychange` solo salta al cambiar de pestaña o minimizar: con Alt+Tab a otro programa la página sigue "visible" y el profesor no recibía nada. Por eso también cuenta `blur` de la ventana (con 150 ms de pausa), salvo si el foco quedó en un iframe de la propia página (video incrustado). Lo usan la presencia y la anulación de la pregunta; no volver a escuchar solo `visibilitychange`.
   - ⚠️ **No volver a Presence de Realtime.** Probado contra el Realtime real (realtime-js
     2.106): los eventos join/leave llegan incompletos y distintos en cada corrida (se pierde
     la entrada, el "dejó la pestaña" o la salida al cerrar), y el profesor no recibía avisos.

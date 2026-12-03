@@ -132,8 +132,8 @@ const ClassExitAlerts = ({ alerts, fuera, onClose }) => {
           <div style={{ flex: 1, fontSize: 13.5, lineHeight: 1.45 }}>
             <b>{a.name || 'Un estudiante'}</b>{' '}
             {a.kind === 'exit' ? 'salió de la clase (cerró la pestaña o perdió la conexión).'
-              : a.kind === 'forfeit' ? <>salió de la pestaña durante la pregunta {a.qn || ''}: <b>su respuesta no se tendrá en cuenta.</b></>
-              : 'cambió de pestaña o salió de la pantalla de la clase.'}
+              : a.kind === 'forfeit' ? <>salió de la clase (otra pestaña, ventana o programa) durante la pregunta {a.qn || ''}: <b>su respuesta no se tendrá en cuenta.</b></>
+              : 'cambió de pestaña, de ventana o de programa y dejó la pantalla de la clase.'}
           </div>
           <button type="button" onClick={() => onClose(a.id)} aria-label="Cerrar aviso"
             style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: 15, color: '#1A1A2E', padding: 2 }}>✕</button>

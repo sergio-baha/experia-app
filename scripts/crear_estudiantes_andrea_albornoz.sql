@@ -46,12 +46,12 @@ begin
 
   for r in select * from (values
     ('sebastian.puentes@ceinfes.com',  'Sebastian Puentes'),
-    ('edicson.castaneda@ceinfes.com',  'Edicson Castaneda'),
+    ('edicson.castaneda@ceinfes.com',  'Edicson Castañeda'),
     ('yeimy.bustos@ceinfes.com',       'Yeimy Bustos'),
     ('fernando.bogota@ceinfes.com',    'Fernando Bogota'),
     ('adriana.vargas@ceinfes.com',     'Adriana Vargas'),
     ('oscar.lesmes@ceinfes.com',       'Oscar Lesmes'),
-    ('maria.munoz@ceinfes.com',        'Maria Munoz'),
+    ('maria.munoz@ceinfes.com',        'Maria Muñoz'),
     ('andrea.buitrago@ceinfes.com',    'Andrea Buitrago'),
     ('natalia.fuentes@ceinfes.com',    'Natalia Fuentes')
   ) as t(email, nombre) loop
