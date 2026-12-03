@@ -89,6 +89,32 @@ export const joinLiveSessionByCode = async (code, courseId) => {
   if (error) throw error
   return data
 }
+// ¿En cuáles de estos cursos ya ENTRÓ el estudiante a una clase en vivo? (dic
+// 2026). Alimenta la sala de entrada y el selector de la cabecera: un curso
+// con temática solo aparece ahí después de su primera clase. Se guarda por
+// sesión del navegador; al entrar a una clase se marca con `markJoinedCourse`.
+const joinedCache = new Map() // courseId -> true/false
+export const markJoinedCourse = (courseId) => { if (courseId) joinedCache.set(courseId, true) }
+export const fetchJoinedCourses = async (courseIds) => {
+  const ids = [...new Set((courseIds || []).filter(Boolean))]
+  await Promise.all(ids.filter(id => !joinedCache.has(id)).map(async id => {
+    const { data, error } = await supabase.rpc('has_joined_live_course', { p_course_id: id })
+    if (!error) joinedCache.set(id, !!data)
+  }))
+  return new Set(ids.filter(id => joinedCache.get(id)))
+}
+// Busca la clase activa de un código para llevar al estudiante a su sala.
+// live_sessions es legible (ls_select); el servidor vuelve a validar todo al
+// unirse (join_live_session_by_code).
+export const findActiveSessionByCode = async (code) => {
+  const clean = String(code || '').replace(/\D/g, '')
+  if (!clean) return null
+  const since = new Date(Date.now() - GUIDED_MAX_AGE_HOURS * 3600 * 1000).toISOString()
+  const { data, error } = await supabase.from('live_sessions').select('id,course_id')
+    .eq('code', clean).neq('status', 'ended').gte('created_at', since).limit(1)
+  if (error) throw error
+  return data?.[0] || null
+}
 // Código que llegó por enlace o QR (#/live/<código>) antes de que el
 // estudiante entrara a su curso: el aviso de clase en vivo lo usa al cargar.
 export const PENDING_CODE_KEY = 'experia:live-pending-code'

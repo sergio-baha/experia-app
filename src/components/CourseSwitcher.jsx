@@ -1,6 +1,7 @@
 import React from 'react'
 import { useStore, nav, switchCourse, isBaseCourse } from '../store/store.jsx'
 import { useMobile, CheckIc } from './ui.jsx'
+import { fetchJoinedCourses } from '../lib/liveClient.js'
 
 // =============================================
 // Selector de sala en la cabecera: el estudiante siempre ve en qué curso está y
@@ -23,12 +24,23 @@ const CourseSwitcher = React.memo(() => {
   const [switching, setSwitching] = React.useState(null);
   const [err, setErr]             = React.useState('');
 
-  // Mismo criterio que el selector del mapa y que "Elige tu curso": cursos base
-  // con acceso activo en user_courses.
-  const options = React.useMemo(() => {
+  // Cursos base con acceso activo en user_courses. Los de temática (semana de
+  // capacitación) solo salen después de su primera clase en vivo (dic 2026,
+  // igual que la sala de entrada); a uno nuevo se entra con el código. Los
+  // demás (DCE, GENIA…) salen siempre. El curso actual, siempre.
+  const accessible = React.useMemo(() => {
     const active = new Set((userCourses || []).filter(uc => uc.user_id === userId && uc.is_active).map(uc => uc.course_id));
     return (courses || []).filter(c => isBaseCourse(c) && active.has(c.id));
   }, [courses, userCourses, userId]);
+  const themedIds = accessible.filter(c => c.theme).map(c => c.id).join();
+  const [joined, setJoined] = React.useState(new Set());
+  React.useEffect(() => {
+    if (!themedIds) return;
+    let alive = true;
+    fetchJoinedCourses(themedIds.split(',')).then(s => { if (alive) setJoined(s); }).catch(() => {});
+    return () => { alive = false; };
+  }, [themedIds, currentId]);
+  const options = accessible.filter(c => !c.theme || joined.has(c.id) || c.id === currentId);
 
   React.useEffect(() => {
     if (!open) return;

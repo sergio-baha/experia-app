@@ -1,9 +1,9 @@
 import React from 'react'
 import { useStore, nav, doLogout } from './store/store.jsx'
-import { selectActiveCourseTheme, selectHasManyRooms, selectHasThemedCourse, wasRoomChosen, CLONE_PAGES } from './store/store.jsx'
+import { selectActiveCourseTheme, selectUsesRoomLobby, selectHasThemedCourse, wasRoomChosen, CLONE_PAGES } from './store/store.jsx'
 import { startIdleWatch } from './lib/idleTimeout.js'
 import { applySavedTheme, applyLightOnly } from './lib/theme.js'
-import { useGuidedSession, isLiveGateOpen } from './lib/liveClient.js'
+import { useGuidedSession, isLiveGateOpen, markJoinedCourse } from './lib/liveClient.js'
 import { NotifManager } from './components/ui.jsx'
 import CourseAmbient from './components/CourseAmbient.jsx'
 import { OnboardingModal } from './components/Onboarding.jsx'
@@ -147,7 +147,7 @@ const App = () => {
   // (GuidedClassView se quedaba sin `currentMod` y mostraba la pantalla de espera genérica).
   const effectiveCourseId = useStore(s => s.effectiveCourseId);
   const coursesLoaded  = useStore(s => s.coursesLoaded);
-  const hasManyRooms   = useStore(selectHasManyRooms);
+  const usesRoomLobby  = useStore(selectUsesRoomLobby);
   const roomChosen     = useStore(s => s.roomChosen);
   const roomLobbyOpen  = useStore(s => s.roomLobbyOpen);
   const courseTheme    = useStore(selectActiveCourseTheme);
@@ -170,9 +170,12 @@ const App = () => {
   // esperar a que la consulta se repita (sus dependencias son curso/rol y no
   // cambian a media clase). Sin esto, al volver de la clase a la ruta el
   // candado reaparecería con el valor de antes de entrar.
+  const enrolledBaseId = useStore(s => s.enrolledCourseId);
   React.useEffect(() => {
-    if (guided.isJoined) setHasLiveHistory(true);
-  }, [guided.isJoined]);
+    if (!guided.isJoined) return;
+    setHasLiveHistory(true);
+    markJoinedCourse(enrolledBaseId); // el curso ya sale en la sala de entrada
+  }, [guided.isJoined, enrolledBaseId]);
 
   React.useEffect(() => {
     if (!(isLoggedIn && user?.role === 'student' && liveGateCourseId)) {
@@ -270,9 +273,11 @@ const App = () => {
     return <React.Suspense fallback={<PageSpinner />}><GuidedClassView guided={guided} /></React.Suspense>;
   }
 
-  // Sala de entrada: quien tiene varios cursos elige al ingresar. Solo desde el
+  // Sala de entrada (dic 2026): el estudiante con algún curso de temática
+  // (semana de capacitación) la ve al ingresar, con la casilla del código de la
+  // clase en vivo y solo los cursos donde ya estuvo en una clase. Solo desde el
   // mapa, para no interrumpir un enlace directo a una lección.
-  if (role === 'student' && coursesLoaded && hasManyRooms && enrolledCourse && !isClonePage
+  if (role === 'student' && coursesLoaded && usesRoomLobby && enrolledCourse && !isClonePage
       && (roomLobbyOpen || (page === 'map' && !roomChosen && !wasRoomChosen()))) {
     return <React.Suspense fallback={<PageSpinner />}><RoomLobby /></React.Suspense>;
   }

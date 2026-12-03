@@ -1,5 +1,5 @@
 import React from 'react'
-import { useStore, nav, doLogout, AREAS, ALL_AREAS, isCloneUser, openRoomLobby, selectHasManyRooms } from '../store/store.jsx'
+import { useStore, nav, doLogout, AREAS, ALL_AREAS, isCloneUser, openRoomLobby, selectHasManyRooms, selectUsesRoomLobby } from '../store/store.jsx'
 import {
   useMobile, LogoImg, MapIc, GameIc, FileIc, UserIc, BookIc,
   SchoolIc, BarIc, ClockIc, UsersIc, LogOutIc, XIc, MsgIc, ChevRIc, TargetIc, CheckIc
@@ -12,7 +12,9 @@ const Sidebar = React.memo(({ mobileOpen, onMobileClose }) => {
   const isLoggedIn = useStore(s => s.isLoggedIn);
   const user = useStore(s => s.user);
   const selectedArea = useStore(s => s.selectedArea);
-  const hasManyRooms = useStore(selectHasManyRooms);
+  // "Cambiar de sala" también para quien tiene un solo curso de temática: en la
+  // sala de entrada escribe el código de la clase en vivo.
+  const hasManyRooms = useStore(s => selectHasManyRooms(s) || selectUsesRoomLobby(s));
   const isMobile = useMobile();
   const [collapsed, setCollapsed] = React.useState(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }

@@ -36,6 +36,7 @@ const OPT_COLORS = ['#E8732C', '#3B82F6', '#10B981', '#A855F7', '#F59E0B', '#EF4
 const HOST_KEY = 'experia:live-host'
 const TIME_KEY = 'experia:live-qsecs'      // tiempo por pregunta elegido por el profesor
 const PRESENT_KEY = 'experia:live-present' // '0' = prefiere el panel; por defecto, presentación
+const QR_KEY = 'experia:live-qr'           // '0' = clase sin código QR; por defecto, con QR
 const readLS = (k) => { try { return localStorage.getItem(k) } catch (_) { return null } }
 const writeLS = (k, v) => { try { localStorage.setItem(k, v) } catch (_) {} }
 // Solo los módulos habilitados: son los mismos que recibe el estudiante
@@ -481,6 +482,7 @@ const Launcher = ({ onStarted }) => {
   const [loading, setLoading]           = React.useState(false)
   const [busy, setBusy]                 = React.useState(false)
   const [err, setErr]                   = React.useState('')
+  const [withQr, setWithQr]             = React.useState(() => readLS(QR_KEY) !== '0')
 
   // Clases que este profesor dejó abiertas (dic 2026). La sesión activa solo se
   // recordaba en sessionStorage de la pestaña que la abrió: en otra pestaña, otro
@@ -646,6 +648,17 @@ const Launcher = ({ onStarted }) => {
           </div>
         </div>
       )}
+      <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12,
+        border: '1px solid var(--border)', background: 'var(--white)', marginBottom: 18, cursor: 'pointer' }}>
+        <input type="checkbox" checked={withQr} onChange={e => { setWithQr(e.target.checked); writeLS(QR_KEY, e.target.checked ? '1' : '0') }}
+          style={{ marginTop: 3, width: 16, height: 16, cursor: 'pointer' }} />
+        <span style={{ fontSize: 14, color: 'var(--dark)', fontWeight: 600 }}>
+          📱 Mostrar código QR
+          <span style={{ display: 'block', fontSize: 12, color: 'var(--subtle)', fontWeight: 400, marginTop: 2 }}>
+            Para que los estudiantes entren escaneándolo con el celular. Sin QR, entran escribiendo el código de la clase.
+          </span>
+        </span>
+      </label>
       {err && <p style={{ fontSize: 13, color: 'var(--error)', marginBottom: 14, fontWeight: 600 }}>{err}</p>}
       <Btn variant="gradient" size="lg" full disabled={!moduleList.length || busy || loading} onClick={start}>
         {busy ? 'Creando…' : '▶ Iniciar clase en vivo'}
@@ -663,6 +676,9 @@ const Control = ({ session: initial, moduleList, onExit }) => {
   const [busy, setBusyGoto]   = React.useState(false)
   const [qSeconds, setQSeconds] = React.useState(() => Number(readLS(TIME_KEY)) || LIVE_QUESTION_SECONDS)
   const [presenting, setPresenting] = React.useState(() => readLS(PRESENT_KEY) !== '0')
+  // QR del código: lo elige el profesor al crear la clase (QR_KEY) y lo puede
+  // mostrar u ocultar en el panel sin cambiar su preferencia guardada.
+  const [showQr, setShowQr] = React.useState(() => readLS(QR_KEY) !== '0')
   const changeTime = (t) => { setQSeconds(t); writeLS(TIME_KEY, String(t)) }
   const openPresentation = () => {
     setPresenting(true); writeLS(PRESENT_KEY, '1')
@@ -982,6 +998,7 @@ const Control = ({ session: initial, moduleList, onExit }) => {
       <LivePresentation session={session} moduleList={moduleList} parts={parts} counts={counts} busy={busy}
         view={view} actions={actions} qSeconds={qSeconds} onTimeChange={changeTime}
         muted={muted} onToggleMute={flipMute} onClose={closePresentation} suspense={suspense} away={awayNow}
+        qrSrc={showQr ? qrSrc : null} onToggleQr={() => setShowQr(v => !v)}
         activityChooser={hasActivity ? <ActivityChooser key={currentModule.id} session={session} module={currentModule} onSession={setSession} /> : null} />
     </>
   )
@@ -999,10 +1016,12 @@ const Control = ({ session: initial, moduleList, onExit }) => {
             <div style={{ fontSize: 40, fontWeight: 900, letterSpacing: 6, lineHeight: 1.1 }}>{session.code}</div>
             <div style={{ fontSize: 12, opacity: .85, marginTop: 4 }}>Tus estudiantes inician sesión y lo escriben en el aviso de su curso.</div>
           </div>
-          <div style={{ background: '#fff', borderRadius: 12, padding: 8, lineHeight: 0 }}>
-            <img src={qrSrc} alt="QR para entrar a la clase" width={110} height={110} style={{ display: 'block', borderRadius: 6 }} />
-            <div style={{ fontSize: 10, color: '#6B7280', textAlign: 'center', marginTop: 4, fontWeight: 600 }}>Entrar con el celular</div>
-          </div>
+          {showQr && (
+            <div style={{ background: '#fff', borderRadius: 12, padding: 8, lineHeight: 0 }}>
+              <img src={qrSrc} alt="QR para entrar a la clase" width={110} height={110} style={{ display: 'block', borderRadius: 6 }} />
+              <div style={{ fontSize: 10, color: '#6B7280', textAlign: 'center', marginTop: 4, fontWeight: 600 }}>Entrar con el celular</div>
+            </div>
+          )}
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: 34, fontWeight: 900 }}>{parts.length}</div>
             <div style={{ fontSize: 12, opacity: .85, marginBottom: 8 }}>conectados</div>
@@ -1015,6 +1034,11 @@ const Control = ({ session: initial, moduleList, onExit }) => {
               style={{ background: 'rgba(255,255,255,.2)', border: 'none', cursor: 'pointer', color: '#fff', marginLeft: 6,
                 borderRadius: 8, padding: '6px 10px', fontSize: 16, fontFamily: 'var(--font)' }}>
               {fullscreen ? '🗗' : '⛶'}
+            </button>
+            <button onClick={() => setShowQr(v => !v)} title={showQr ? 'Ocultar código QR' : 'Mostrar código QR'}
+              style={{ background: 'rgba(255,255,255,.2)', border: 'none', cursor: 'pointer', color: '#fff', marginLeft: 6,
+                borderRadius: 8, padding: '6px 10px', fontSize: 13, fontWeight: 700, fontFamily: 'var(--font)' }}>
+              QR {showQr ? '✕' : '＋'}
             </button>
           </div>
         </div>

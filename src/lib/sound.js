@@ -1,4 +1,4 @@
-// =============================================
+﻿// =============================================
 // EXPERIA — Sonidos del Modo Aula en Vivo (sin archivos, Web Audio API)
 // Todo se sintetiza: no hay descargas. Respeta la preferencia de silencio en
 // localStorage. El AudioContext se crea tras un gesto del usuario (clic de
@@ -88,7 +88,7 @@ export const sReveal  = () => { tone(440, { dur: 0.08 }); tone(587, { dur: 0.1, 
 // Respuesta enviada: "pop" corto.
 export const sSend    = () => tone(620, { dur: 0.09, type: 'sine', vol: 0.12, slideTo: 900 })
 
-// Campana: quedan 10 s. Parciales inarmónicos con caída larga, dos golpes.
+// Campana: quedan 20 s. Parciales inarmónicos con caída larga, dos golpes.
 export const sBell = () => {
   ;[0, 0.45].forEach(at => {
     tone(1318, { dur: 1.1, type: 'sine', vol: 0.12, at })

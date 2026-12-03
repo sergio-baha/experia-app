@@ -1458,6 +1458,11 @@ const selectThemedCourses = (s) => {
 const selectHasThemedCourse = (s) =>
   s.user?.role === 'student' && selectThemedCourses(s).length > 0;
 
+// Sala de entrada (RoomLobby, dic 2026): la ve el estudiante con algún curso de
+// temática (semana de capacitación), tenga uno o varios, porque ahí escribe el
+// código de la clase en vivo. Booleano: seguro para useStore.
+const selectUsesRoomLobby = selectHasThemedCourse;
+
 const selectAvatarConfig = (s) => s.user?.avatarConfig || null;
 
 const saveAvatarConfig = (cfg) => {
@@ -2611,7 +2616,7 @@ const reactCharacter = (context, line, hold) => {
 };
 
 export {
-  markRoomChosen, wasRoomChosen, openRoomLobby, closeRoomLobby, selectHasManyRooms,
+  markRoomChosen, wasRoomChosen, openRoomLobby, closeRoomLobby, selectHasManyRooms, selectUsesRoomLobby,
   useStore, AREAS, ALL_AREAS, BADGES, LEVELS, RUBRIC_CRITERIA, ALL_MODULES, AREA_CONTENT,
   INITIAL_INSTITUTIONS,
   getStudentModules, getTransversalModules, getAreaOnlyModules, getScopeModules, TRANSVERSAL_AREA, findModule,

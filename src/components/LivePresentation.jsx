@@ -1,8 +1,8 @@
-import React from 'react'
+﻿import React from 'react'
 import { dbModToAppMod } from '../store/store.jsx'
 import { RichText, QuestionText, useMobile, ZoomImg } from './ui.jsx'
 import { LessonSection, isTutorOnlySection } from '../pages/lesson.jsx'
-import { LivePassage, OptionImage, OPT_COLORS } from './LiveQuestionView.jsx'
+import { LivePassage, OptionImage, OPT_COLORS, BELL_AT_S } from './LiveQuestionView.jsx'
 import { LIVE_TIME_OPTIONS } from '../lib/liveClient.js'
 import { isQuestionRound, BANK_AREAS, ROUND_LABELS } from '../lib/questionBankMeta.js'
 import { QuestionMetaChips, StrategyTip } from './LiveQuestionMeta.jsx'
@@ -21,7 +21,7 @@ import { sBell } from '../lib/sound.js'
 //   explicación, siguiente pregunta — y al final pasa al siguiente módulo.
 // Nov 2026: competencia/tema/dificultad sobre la pregunta, tip de estrategia
 // al revelar (tecla T), opciones en el mismo orden barajado que ven los
-// estudiantes (lib/liveShuffle.js), campana a los 10 s, imágenes ampliables,
+// estudiantes (lib/liveShuffle.js), campana a los 20 s, imágenes ampliables,
 // redoble antes del podio y ranking completo.
 // Los colores del escenario son literales (no variables): es una proyección y
 // no debe cambiar con el modo oscuro ni el acento. Las diapositivas de lección
@@ -166,7 +166,14 @@ const Paper = ({ children, scale = 1, center = false }) => (
 export const LivePresentation = ({
   session, moduleList, parts, counts, busy, view, actions,
   qSeconds, onTimeChange, muted, onToggleMute, activityChooser, onClose, suspense = false, away = [],
+  qrSrc = null, onToggleQr = null, // qrSrc null = clase sin QR (lo elige el profesor al crearla)
 }) => {
+  // QR del código, junto al código en las portadas. Fondo blanco: se escanea mejor.
+  const qrBox = qrSrc && (
+    <div style={{ background: '#fff', borderRadius: 14, padding: 8, lineHeight: 0, alignSelf: 'center' }}>
+      <img src={qrSrc} alt="QR para entrar a la clase" style={{ width: 'clamp(96px, 9vw, 150px)', height: 'auto', display: 'block' }} />
+    </div>
+  )
   const { currentIdx, currentModule, isInteractive, isPoll, isLastModule, phase, idx, total,
     question, options, optionImages, correct, hasExplanation, explanation } = view
   const ended = session.status === 'ended'
@@ -204,7 +211,8 @@ export const LivePresentation = ({
   const left = useSecondsLeft(session.question_started_at, limit, phase === 'question' && isInteractive)
   const prevLeft = React.useRef(null)
   React.useEffect(() => {
-    if (phase === 'question' && isInteractive && limit > 10 && left === 10 && prevLeft.current === 11) sBell()
+    if (phase === 'question' && isInteractive && limit > BELL_AT_S && left <= BELL_AT_S && left > 0
+        && prevLeft.current != null && prevLeft.current > BELL_AT_S) sBell()
     prevLeft.current = left
   }, [left]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -302,11 +310,14 @@ export const LivePresentation = ({
         {/* El estudiante entra con este código (0088): va en cada portada para
             quien llegue tarde. */}
         {!ended && (
-          <div style={{ marginTop: 28, display: 'inline-flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap', alignSelf: 'flex-start',
-            padding: '12px 20px', borderRadius: 16, background: 'rgba(255,255,255,.16)', border: '1px solid rgba(255,255,255,.3)' }}>
-            <span style={{ fontSize: 'clamp(13px, 1.2vw, 18px)', fontWeight: 700, opacity: .85 }}>Código para entrar</span>
-            <span style={{ fontSize: 'clamp(26px, 3vw, 46px)', fontWeight: 900, letterSpacing: 6 }}>{session.code}</span>
-            <span style={{ fontSize: 'clamp(13px, 1.2vw, 18px)', opacity: .85 }}>👥 {parts.length}</span>
+          <div style={{ marginTop: 28, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', alignSelf: 'flex-start' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap',
+              padding: '12px 20px', borderRadius: 16, background: 'rgba(255,255,255,.16)', border: '1px solid rgba(255,255,255,.3)' }}>
+              <span style={{ fontSize: 'clamp(13px, 1.2vw, 18px)', fontWeight: 700, opacity: .85 }}>Código para entrar</span>
+              <span style={{ fontSize: 'clamp(26px, 3vw, 46px)', fontWeight: 900, letterSpacing: 6 }}>{session.code}</span>
+              <span style={{ fontSize: 'clamp(13px, 1.2vw, 18px)', opacity: .85 }}>👥 {parts.length}</span>
+            </div>
+            {qrBox}
           </div>
         )}
       </div>
@@ -342,6 +353,7 @@ export const LivePresentation = ({
             <div style={{ fontSize: 12, opacity: .7, fontWeight: 700, letterSpacing: 1.5 }}>CONECTADOS</div>
             <div style={{ fontSize: 'clamp(26px, 3vw, 46px)', fontWeight: 900 }}>{parts.length}</div>
           </div>
+          {qrBox}
         </div>
         <p style={{ marginTop: 26, opacity: .6, fontSize: 15 }}>Presiona ▶ o la flecha → para comenzar</p>
       </div>
@@ -518,6 +530,11 @@ export const LivePresentation = ({
           : { display: 'contents' }}>
         <span style={{ ...BAR_BTN, cursor: 'default', letterSpacing: 2, order: 1 }} title="Código que escriben tus estudiantes para entrar">Código {session.code}</span>
         <span style={{ ...BAR_BTN, cursor: 'default', order: 1 }} title="Estudiantes conectados">👥 {parts.length}</span>
+        {onToggleQr && !ended && (
+          <button style={{ ...BAR_BTN, order: 1 }} onClick={onToggleQr} title={qrSrc ? 'Ocultar el código QR de las portadas' : 'Mostrar el código QR en las portadas'}>
+            QR {qrSrc ? '✕' : '＋'}
+          </button>
+        )}
         {!ended && (
           <label style={{ ...BAR_BTN, display: 'inline-flex', alignItems: 'center', gap: 6, order: 1 }} title="Tiempo por pregunta">
             ⏱

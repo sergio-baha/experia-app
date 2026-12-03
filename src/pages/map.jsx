@@ -28,6 +28,7 @@ import {
 } from '../components/ui.jsx'
 import { FirstStepsCard } from '../components/Onboarding.jsx'
 import { displayType } from '../lib/questionBankMeta.js'
+import { fetchJoinedCourses } from '../lib/liveClient.js'
 // =============================================
 // EXPERIA — Learning Map (responsive + optimized)
 // =============================================
@@ -393,14 +394,27 @@ const LearningMap = () => {
   // con la pantalla "Elige tu curso" (CourseSelection). Antes se unían las
   // matrículas de course_enrollments, lo que colaba cursos viejos/forks/migraciones
   // que el colegio ya no tiene habilitados (mostraba cursos no inscritos).
-  const switchableCourseIds = React.useMemo(() => {
+  // Dic 2026: los cursos de temática solo salen después de su primera clase en
+  // vivo (igual que la sala de entrada y la cabecera); el actual, siempre.
+  const accessibleCourses = React.useMemo(() => {
     const activeAccess = new Set(
       (userCourses || []).filter(uc => uc.user_id === user?.id && uc.is_active).map(uc => uc.course_id)
     );
     // isBaseCourse excluye los forks (copias por colegio): son reemplazos
     // transparentes del curso padre, nunca cursos seleccionables aparte.
-    return (courses || []).filter(c => isBaseCourse(c) && activeAccess.has(c.id)).map(c => c.id);
+    return (courses || []).filter(c => isBaseCourse(c) && activeAccess.has(c.id));
   }, [userCourses, user, courses]);
+  const themedAccessIds = accessibleCourses.filter(c => c.theme).map(c => c.id).join();
+  const [joinedLive, setJoinedLive] = React.useState(new Set());
+  React.useEffect(() => {
+    if (!themedAccessIds) return;
+    let alive = true;
+    fetchJoinedCourses(themedAccessIds.split(',')).then(s => { if (alive) setJoinedLive(s); }).catch(() => {});
+    return () => { alive = false; };
+  }, [themedAccessIds, enrolledCourseId]);
+  const switchableCourseIds = React.useMemo(() => accessibleCourses
+    .filter(c => !c.theme || joinedLive.has(c.id) || c.id === enrolledCourseId).map(c => c.id),
+  [accessibleCourses, joinedLive, enrolledCourseId]);
 
   const handleCourseSelect = React.useCallback(async (id) => {
     setSwitching(true);

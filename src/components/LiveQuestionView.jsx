@@ -1,4 +1,4 @@
-import React from 'react'
+﻿import React from 'react'
 import { Confetti, RichText, QuestionText, useMobile, ZoomImg } from './ui.jsx'
 import {
   submitLiveAnswer, fetchSession, fetchAnswerCounts,
@@ -34,7 +34,7 @@ const MetaChips = ({ area, question }) => (area
 // Nov 2026 (testeo con docentes):
 //  - Confirmar la respuesta antes de enviarla ("¿Estás seguro…?"): al tocar
 //    el tutor para cerrarlo, varios marcaron opciones sin querer.
-//  - Reloj visible (min:seg) y campana a los 10 s.
+//  - Reloj visible (min:seg) y campana a los 20 s.
 //  - Aviso al empezar cada ronda: el ritmo lo marca el profesor.
 //  - Opciones en orden barajado (lib/liveShuffle.js): la correcta del banco
 //    cae casi siempre en la B.
@@ -75,8 +75,10 @@ export const fmtClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(
 
 // Reloj de la pregunta. `big`: el del estudiante — min:seg grande y pegado
 // arriba de la tarjeta mientras baja por el texto. Suena una campana al
-// quedar 10 s (solo si la pregunta dura más de 10 s y el reloj PASA por ahí:
+// quedar BELL_AT_S (solo si la pregunta dura más y el reloj PASA por ahí:
 // quien entra con menos tiempo no la oye de golpe) y un tic en los últimos 5.
+// Dic 2026: la campana pasó de 10 a 20 s a pedido del testeo.
+export const BELL_AT_S = 20
 export const Countdown = ({ startedAt, limit, big = false }) => {
   const [left, setLeft] = React.useState(limit)
   const lastTick = React.useRef(null)
@@ -88,7 +90,7 @@ export const Countdown = ({ startedAt, limit, big = false }) => {
       const elapsed = (Date.now() - new Date(startedAt).getTime()) / 1000
       const l = Math.max(0, Math.ceil(limit - elapsed))
       setLeft(l)
-      if (limit > 10 && l <= 10 && l > 0 && prev !== null && prev > 10 && bellFor.current !== startedAt) {
+      if (limit > BELL_AT_S && l <= BELL_AT_S && l > 0 && prev !== null && prev > BELL_AT_S && bellFor.current !== startedAt) {
         bellFor.current = startedAt; sBell()
       }
       if (l > 0 && l <= 5 && lastTick.current !== l) { lastTick.current = l; sTick() }
