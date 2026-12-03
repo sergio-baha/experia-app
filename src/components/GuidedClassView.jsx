@@ -124,7 +124,7 @@ const renderStep = (session, participant, currentMod, avatar, tutor, parts, leav
   // Módulo interactivo (quiz o encuesta en vivo): reusa el ciclo ya construido.
   if (currentMod?.type === 'challenge' && (currentMod.ctype === 'quiz' || currentMod.ctype === 'poll')) {
     return <LiveQuestionView participant={participant} session={session} Wrap={Shell} avatar={avatar} moduleQuestions={currentMod.questions} tutor={tutor}
-      bankArea={currentMod.bank || null} parts={parts} scoreBar={false} />
+      bankArea={currentMod.bank || null} parts={parts} scoreBar={false} isPoll={currentMod.ctype === 'poll'} />
   }
 
   // Lección de lectura: mismo contenido que ve el profesor, en modo solo-lectura.

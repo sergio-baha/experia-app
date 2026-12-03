@@ -300,72 +300,41 @@ export const sendParentReports = async (sessionId, reports) => {
   return data
 }
 
-// --- Presencia en la clase (nov 2026) ---
+// --- Presencia en la clase (nov 2026; por broadcast con latido desde dic 2026) ---
 // La alerta de salida de pestaña de arriba solo cubre una pregunta abierta y
 // no se entera si el estudiante CIERRA la pestaña, se va a otra parte de la app
-// o pierde conexión. Con Presence de Realtime el estudiante está "en la clase"
-// mientras tenga la vista abierta (en cualquier fase), y el servidor lo saca
-// solo cuando su conexión se cierra: el profesor recibe la alerta aunque el
-// navegador del estudiante ya no pueda mandar nada. Sin tabla ni migración.
-const presenceTopic = (sessionId) => 'live-presence-' + sessionId
-const presenceChannel = (sessionId, key) => {
-  const name = presenceTopic(sessionId)
-  supabase.getChannels().filter(ch => ch.topic === 'realtime:' + name).forEach(ch => supabase.removeChannel(ch))
-  return supabase.channel(name, { config: { presence: { key } } })
-}
-// Estudiante: `who` = { pid, name }. `setAway(true)` al dejar la pestaña.
-export const joinClassPresence = (sessionId, who) => {
-  const ch = presenceChannel(sessionId, who.pid)
-  let state = { ...who, away: typeof document !== 'undefined' && document.visibilityState === 'hidden' }
-  let ready = false
-  const track = () => { if (ready) ch.track(state).catch(() => {}) }
-  ch.subscribe(status => { if (status === 'SUBSCRIBED') { ready = true; track() } })
-  return {
-    setAway: (away) => { if (state.away !== away) { state = { ...state, away }; track() } },
-    close: () => { ch.untrack().catch(() => {}); supabase.removeChannel(ch) },
-  }
-}
-// Profesor: cb({ [pid]: { pid, name, away } }) en cada cambio. No se registra.
-// ⚠️ No usar ch.presenceState() (dic 2026): con realtime-js 2.106 el estado
-// nunca suelta los registros viejos (pierden su presence_ref y el "leave" no
-// los encuentra). Un estudiante que se iba seguía "en la clase" y uno que
-// dejaba la pestaña seguía con su registro "presente" al lado del "fuera", así
-// que el profesor no recibía NINGÚN aviso. Los eventos join/leave sí llegan
-// bien: se lleva la cuenta aquí. Un cambio de estado llega como join (nuevo)
-// + leave (viejo); la salida, como un leave que deja la cuenta en 0.
-// Probado contra el Realtime real con dos clientes (salir, volver, cerrar, y
-// profesor que abre el panel tarde).
+// o pierde conexión. Esto cubre toda la clase, en cualquier fase.
+// ⚠️ NO usar Presence de Realtime (dic 2026). Probado contra el Realtime real
+// (realtime-js 2.106): los eventos join/leave llegan incompletos y distintos en
+// cada corrida — a veces se pierde la entrada, a veces el "dejó la pestaña", a
+// veces la salida al cerrar —, así que el profesor no recibía avisos. Con
+// broadcast cada mensaje llega. Protocolo, en el canal 'live-aula-<sesión>':
+//   estudiante → { pid, name, state: 'here' | 'away' | 'bye' } al entrar, al
+//     dejar/volver a la pestaña, al cerrar, y un latido cada AULA_BEAT_MS;
+//   profesor → 'ping' al abrir el panel, para que todos respondan ya.
+// Si dejan de llegar latidos (cerró, perdió conexión, el celular congeló la
+// app), el profesor lo da por fuera de la clase. Sin tabla ni migración, y no
+// se guarda: si el profesor recarga el panel, se pierde el conteo.
+// Carga: 1 mensaje cada 15 s por estudiante (2.000 conectados ≈ 135 msg/s).
+const aulaTopic = (sessionId) => 'live-aula-' + sessionId
+export const AULA_BEAT_MS = 15000
+// Sin latido por este tiempo = fuera de la clase. Más largo si estaba en otra
+// pestaña: el navegador frena los temporizadores de las pestañas ocultas.
+export const AULA_GONE_MS = 40000
+export const AULA_GONE_AWAY_MS = 120000
+
+// Profesor: cb({ pid, name, state }) por cada mensaje de un estudiante.
 export const watchClassPresence = (sessionId, cb) => {
-  const ch = presenceChannel(sessionId, 'host')
-  const live = {} // clave → { n: registros abiertos, meta: el más reciente }
-  const emit = () => {
-    const out = {}
-    Object.values(live).forEach(({ meta: m }) => {
-      if (m?.pid) out[m.pid] = { pid: m.pid, name: m.name, away: !!m.away }
-    })
-    cb(out)
-  }
-  ch.on('presence', { event: 'join' }, ({ key, newPresences }) => {
-    if (key === 'host' || !newPresences?.length) return
-    const cur = live[key] || { n: 0, meta: null }
-    live[key] = { n: cur.n + newPresences.length, meta: newPresences[newPresences.length - 1] }
-    emit()
+  const ch = freshChannel(aulaTopic(sessionId))
+    .on('broadcast', { event: 'aula' }, ({ payload }) => payload?.pid && cb(payload))
+  ch.subscribe(status => {
+    if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => {})
   })
-  ch.on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
-    const cur = live[key]
-    if (!cur) return
-    const n = cur.n - (leftPresences?.length || 1)
-    if (n <= 0) delete live[key]; else live[key] = { ...cur, n }
-    emit()
-  })
-  // Sin reiniciar la cuenta al reconectar: la librería manda a todos otra vez
-  // como join y a los registros viejos como leave, y la cuenta queda igual.
-  ch.subscribe()
   return ch
 }
 
 // Hook del estudiante: lo pone "en la clase" mientras la vista esté montada,
-// marca cuándo deja la pestaña y, al volver, devuelve cuántas veces salió para
+// avisa cuándo deja la pestaña y, al volver, devuelve cuántas veces salió para
 // mostrarle el aviso. También pide confirmación si intenta cerrar la pestaña.
 // `active`: false cuando la clase ya terminó (deja de vigilar).
 export const useClassPresence = (sessionId, who, active = true) => {
@@ -373,24 +342,49 @@ export const useClassPresence = (sessionId, who, active = true) => {
   const pid = who?.pid, name = who?.name
   React.useEffect(() => {
     if (!sessionId || !pid || !active) return
-    const r = joinClassPresence(sessionId, { pid, name })
+    const ch = freshChannel(aulaTopic(sessionId))
+    let ready = false
+    const state = () => (document.visibilityState === 'hidden' ? 'away' : 'here')
+    const send = (s = state()) => { if (ready) ch.send({ type: 'broadcast', event: 'aula', payload: { pid, name, state: s } }).catch(() => {}) }
+    ch.on('broadcast', { event: 'ping' }, () => send())
+    ch.subscribe(status => { if (status === 'SUBSCRIBED') { ready = true; send() } })
+    const beat = setInterval(() => send(), AULA_BEAT_MS)
     let away = document.visibilityState === 'hidden'
     const onVis = () => {
       const hidden = document.visibilityState === 'hidden'
-      r.setAway(hidden)
+      send(hidden ? 'away' : 'here')
       if (away && !hidden) setReturns(n => n + 1)
       away = hidden
     }
     const onUnload = (e) => { e.preventDefault(); e.returnValue = '' }
+    const onHide = () => send('bye') // cerrar la pestaña o recargar (mejor esfuerzo)
     document.addEventListener('visibilitychange', onVis)
     window.addEventListener('beforeunload', onUnload)
+    window.addEventListener('pagehide', onHide)
     return () => {
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('beforeunload', onUnload)
-      r.close()
+      window.removeEventListener('pagehide', onHide)
+      clearInterval(beat)
+      send('bye')
+      setTimeout(() => supabase.removeChannel(ch), 300) // deja salir el 'bye'
     }
   }, [sessionId, pid, name, active])
   return { returns, dismiss: () => setReturns(0) }
+}
+
+// Preguntas en las que el estudiante salió de la pestaña sin haber respondido
+// (dic 2026): su respuesta a esa pregunta ya no cuenta. En localStorage para
+// que recargar o abrir otra pestaña no lo borre. Clave: 'módulo|índice'.
+const forfeitKey = (sessionId) => `experia:live-forfeit:${sessionId}`
+export const readForfeits = (sessionId) => {
+  try { return JSON.parse(localStorage.getItem(forfeitKey(sessionId)) || '{}') } catch (_) { return {} }
+}
+export const markForfeit = (sessionId, key) => {
+  const map = readForfeits(sessionId)
+  map[key] = Date.now()
+  try { localStorage.setItem(forfeitKey(sessionId), JSON.stringify(map)) } catch (_) {}
+  return map
 }
 
 // --- Carga (nov 2026: salones de ~100, picos de 2.000 conectados) ---

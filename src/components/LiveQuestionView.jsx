@@ -2,7 +2,7 @@
 import { Confetti, RichText, QuestionText, useMobile, ZoomImg } from './ui.jsx'
 import {
   submitLiveAnswer, fetchSession, fetchAnswerCounts,
-  subscribeSession, unsubscribe, openFocusReporter, useStepParticipants, liveStepKey, LIVE_RESYNC_MS,
+  subscribeSession, unsubscribe, openFocusReporter, useStepParticipants, liveStepKey, LIVE_RESYNC_MS, readForfeits, markForfeit,
 } from '../lib/liveClient.js'
 import { sCorrect, sWrong, sTick, sPodium, sBell, sSend, sTimeout, sSuspense, SUSPENSE_MS, primeAudio } from '../lib/sound.js'
 import { optionOrder, liveSeed } from '../lib/liveShuffle.js'
@@ -409,7 +409,9 @@ const writeLocal = (sessionId, map) => { try { sessionStorage.setItem(localKey(s
 // `session` (opcional): la sesión ya seguida por quien llama (la vista guiada,
 // vía useGuidedSession). Con ella este componente no abre otro canal ni otro
 // poll de la misma sesión. Sin ella la sigue por su cuenta.
-export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = null, moduleQuestions = null, bankArea = null, tutor = null, parts: partsProp = null, scoreBar = true, onExit = null, session: sessionProp = null }) => {
+// `isPoll`: el módulo es una encuesta (sin respuesta correcta): salir de la
+// pestaña no anula nada.
+export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = null, moduleQuestions = null, bankArea = null, tutor = null, parts: partsProp = null, scoreBar = true, onExit = null, session: sessionProp = null, isPoll: isPollModule = false }) => {
   const Center = Wrap || (({ children }) => <div style={{ maxWidth: 520, margin: '0 auto' }}>{children}</div>)
   const isMobile = useMobile()
   const card = isMobile ? cardMobile : cardStyle
@@ -549,12 +551,17 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
   // Salidas de la pestaña: mientras la pregunta está abierta y sin responder,
   // si el estudiante deja la pestaña (o la app en el celular) se le avisa al
   // profesor por broadcast (sin tabla) y, al volver, se le muestra un aviso.
+  // Regla (dic 2026): en una ronda de preguntas, salir con la pregunta abierta
+  // y sin responder ANULA la respuesta de esa pregunta (no puede responderla
+  // al volver). El profesor recibe el aviso con el nombre y la pregunta.
+  // ⚠️ Se hace cumplir en este dispositivo (localStorage), no en el servidor.
   const reporter = React.useRef(null)
   React.useEffect(() => {
     const r = openFocusReporter(participant.session_id)
     reporter.current = r
     return () => { reporter.current = null; r.close() }
   }, [participant.session_id])
+  const [forfeits, setForfeits] = React.useState(() => readForfeits(participant.session_id))
   const focusKey = session?.phase === 'question' && session?.status !== 'ended' ? `${session.module_id}|${session.current_index}` : null
   const watching = !!focusKey && myAnswers[session?.current_index] === undefined
   React.useEffect(() => {
@@ -565,7 +572,10 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
       if (document.visibilityState === 'hidden') {
         if (awayAt) return
         awayAt = Date.now()
-        reporter.current?.send({ ...who, state: 'away' })
+        // Solo la primera salida de cada pregunta anula y avisa como tal.
+        const anula = !isPollModule && !readForfeits(participant.session_id)[focusKey]
+        if (anula) setForfeits(markForfeit(participant.session_id, focusKey))
+        reporter.current?.send({ ...who, state: 'away', forfeit: anula })
       } else if (awayAt) {
         const ms = Date.now() - awayAt
         awayAt = null
@@ -593,8 +603,10 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
   )
   const localItems = () => Object.values(readLocal(session.id))
 
+  // Salió de la pestaña con esta pregunta abierta: ya no puede responderla.
+  const forfeited = !isPollModule && myAns === undefined && !!forfeits[`${session.module_id}|${idx}`]
   const answer = async (i) => {
-    if (myAns !== undefined || sending) return
+    if (myAns !== undefined || sending || forfeited) return
     setSending(true); setMy(m => ({ ...m, [idx]: i }))
     try {
       const r = await submitLiveAnswer({ session: session.id, participant: participant.id, index: idx, answer: i, token: participant.claim_token })
@@ -605,7 +617,7 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
       setFeedback({ error: e.message })
     } finally { setSending(false) }
   }
-  const choose = (orig) => { if (myAns !== undefined || sending) return; primeAudio(); setChosen(orig) }
+  const choose = (orig) => { if (myAns !== undefined || sending || forfeited) return; primeAudio(); setChosen(orig) }
   const confirmChoice = () => { const c = chosen; setChosen(null); if (c !== null) answer(c) }
 
   // El módulo cambió a una lección y quien nos monta aún no lo sabe: sin esto se
@@ -731,7 +743,11 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
         {!isPoll && (myAns === undefined
           ? <>
               <AvatarReaction cfg={avatar} result="timeout" size={90} />
-              <p style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>No respondiste a tiempo.</p>
+              <p style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                {forfeits[`${session.module_id}|${idx}`]
+                  ? 'Saliste de la pantalla durante esta pregunta: tu respuesta no se tuvo en cuenta.'
+                  : 'No respondiste a tiempo.'}
+              </p>
             </>
           : <>
               {/* Tu personaje reacciona al resultado, igual que en el curso */}
@@ -795,7 +811,16 @@ export const LiveQuestionView = ({ participant, Wrap, avatar = null, onEnded = n
           su insignia (abajo a la derecha) con la pista en su globo. Solo sin
           tutor (página pública del PIN) queda como tarjeta de texto. */}
       {!tutor && q.hint && hintShown && <HintCard hint={q.hint} />}
-      {answered ? (
+      {forfeited ? (
+        <div role="alert" style={{ textAlign: 'center', padding: '20px 16px', borderRadius: 14, background: '#FEE2E2', border: '1.5px solid #EF4444', color: '#7F1D1D' }}>
+          <div style={{ fontSize: 34 }} aria-hidden="true">⛔</div>
+          <p style={{ fontSize: 15.5, fontWeight: 800, margin: '8px 0 6px', color: '#7F1D1D' }}>Tu respuesta a esta pregunta no se tendrá en cuenta</p>
+          <p style={{ fontSize: 13.5, lineHeight: 1.55, margin: 0, color: '#7F1D1D' }}>
+            Saliste de la pantalla de la clase mientras la pregunta estaba abierta. Tu profesor recibió un aviso.
+            Quédate en esta pantalla para responder las siguientes preguntas.
+          </p>
+        </div>
+      ) : answered ? (
         <div style={{ textAlign: 'center', padding: '24px 0' }}>
           {avatar
             ? <MyAvatar cfg={avatar} size={80} expression="idle" />

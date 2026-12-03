@@ -1016,14 +1016,31 @@ Lógica pura y TEXTOS en `src/lib/liveReport.js`; bloques visuales en
   (RPC) pero no la lista de acudientes de ese colegio.
 - ⚠️ Los textos de recomendaciones y tips son una propuesta editorial **a revisar por el
   equipo académico** (no salen de la guía del Icfes, §14).
-- **Salida de la clase** (Presence, `useClassPresence`/`watchClassPresence` en
-  `liveClient.js`): el estudiante está "en la clase" mientras tenga la vista abierta (guiada
-  o PIN). Si cierra la pestaña, se va a otra parte o pierde conexión, el profesor ve una
-  alerta (🚪, confirmada a los 5 s para no alertar por un corte breve) y, si cambia de
-  pestaña, otra (👀) — en cualquier fase, no solo con una pregunta abierta. El estudiante ve
-  un aviso al volver y el navegador pide confirmación al cerrar. Las salidas van a la
-  columna "Salió de la clase" del informe. Sin tabla: si el profesor recarga el panel, se
-  pierde el conteo.
+- **Salida de la clase** (`useClassPresence`/`watchClassPresence` en `liveClient.js`;
+  **broadcast con latido desde dic 2026**, canal `live-aula-<sesión>`): el estudiante avisa
+  `here`/`away`/`bye` al entrar, al dejar y volver a la pestaña y al cerrar (`pagehide`),
+  más un latido cada 15 s (`AULA_BEAT_MS`); el profesor manda `ping` al abrir el panel y
+  todos responden. Si cierra la pestaña, se va a otra parte o pierde conexión, el profesor
+  ve una alerta (🚪: un `bye` se confirma a los 5 s, así recargar no alerta; sin latido por
+  40 s —120 s si estaba en otra pestaña— cuenta como salida) y, si cambia de pestaña, otra
+  (👀) — en cualquier fase. El estudiante ve un aviso al volver y el navegador pide
+  confirmación al cerrar. Las salidas van a la columna "Salió de la clase" del informe. Sin
+  tabla: si el profesor recarga el panel, se pierde el conteo.
+  - ⚠️ **No volver a Presence de Realtime.** Probado contra el Realtime real (realtime-js
+    2.106): los eventos join/leave llegan incompletos y distintos en cada corrida (se pierde
+    la entrada, el "dejó la pestaña" o la salida al cerrar), y el profesor no recibía avisos.
+    Con broadcast llegan todos (probado: entrar, profesor que abre tarde, salir, volver,
+    cerrar; 3 de 3 corridas). Carga: ~135 msg/s con 2.000 conectados.
+- **Salir durante una pregunta anula esa respuesta (dic 2026).** Con la pregunta abierta y
+  sin responder, si el estudiante deja la pestaña o la app, esa pregunta queda anulada
+  (`markForfeit`, `localStorage` `experia:live-forfeit:<sesión>`, clave `módulo|índice`): al
+  volver ve "⛔ Tu respuesta a esta pregunta no se tendrá en cuenta" en lugar de las
+  opciones, y en el revelado "tu respuesta no se tuvo en cuenta". El profesor recibe un aviso
+  rojo con el nombre y el número de pregunta (`forfeit: true` en el broadcast de foco;
+  reemplaza al 👀 de esa misma salida). No aplica a encuestas (`isPoll`) ni a quien ya
+  respondió. ⚠️ Se hace cumplir en el dispositivo del estudiante, no en el servidor: desde
+  otro dispositivo podría responder. Para blindarlo haría falta una RPC que registre la
+  anulación en `live_answers` (migración).
 - **Imágenes que "sacaban de la plataforma" (nov 2026):** abrir una imagen en pestaña nueva es una navegación y el service worker respondía con la app (index.html). `navigateFallbackDenylist` (vite.config.js) excluye ahora toda ruta con extensión de archivo. No quitar esa regla.
 
 ## File Structure

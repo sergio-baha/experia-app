@@ -21,7 +21,7 @@ import {
   liveSetPhase, liveGoto, liveEnd, saveLiveClosingNotes, saveLiveActivityChoice,
   applyLiveTimeLimit, LIVE_QUESTION_SECONDS, LIVE_TIME_OPTIONS,
   fetchSession, fetchParticipants, fetchAnswerCounts,
-  subscribeSession, subscribeParticipants, unsubscribe, subscribeFocus, watchClassPresence,
+  subscribeSession, subscribeParticipants, unsubscribe, subscribeFocus, watchClassPresence, AULA_GONE_MS, AULA_GONE_AWAY_MS,
   fetchSessionAnswers, sendParentReports, throttle,
 } from '../lib/liveClient.js'
 import { primeAudio, isMuted, toggleMute, sStart, sReveal, sPodium, sSuspense, SUSPENSE_MS } from '../lib/sound.js'
@@ -122,22 +122,28 @@ const ClassExitAlerts = ({ alerts, fuera, onClose }) => {
   return (
     <div className="no-print" style={{ position: 'fixed', top: 14, right: 14, zIndex: 7000, width: 'min(340px, calc(100% - 28px))',
       display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
-      {alerts.map(a => (
+      {alerts.map(a => {
+        const red = a.kind !== 'away'
+        return (
         <div key={a.id} role="alert" style={{ pointerEvents: 'auto', display: 'flex', gap: 10, alignItems: 'flex-start', padding: '11px 13px',
-          borderRadius: 14, background: a.kind === 'exit' ? '#FEE2E2' : '#FEF3C7', border: `1.5px solid ${a.kind === 'exit' ? '#EF4444' : '#F59E0B'}`,
+          borderRadius: 14, background: red ? '#FEE2E2' : '#FEF3C7', border: `1.5px solid ${red ? '#EF4444' : '#F59E0B'}`,
           color: '#1A1A2E', boxShadow: '0 10px 30px rgba(0,0,0,.2)', animation: 'fadeUp .25s ease both' }}>
-          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>{a.kind === 'exit' ? '🚪' : '👀'}</span>
+          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>{a.kind === 'exit' ? '🚪' : a.kind === 'forfeit' ? '⛔' : '👀'}</span>
           <div style={{ flex: 1, fontSize: 13.5, lineHeight: 1.45 }}>
-            <b>{a.name || 'Un estudiante'}</b> {a.kind === 'exit' ? 'salió de la clase.' : 'dejó la pestaña de la clase.'}
+            <b>{a.name || 'Un estudiante'}</b>{' '}
+            {a.kind === 'exit' ? 'salió de la clase (cerró la pestaña o perdió la conexión).'
+              : a.kind === 'forfeit' ? <>salió de la pestaña durante la pregunta {a.qn || ''}: <b>su respuesta no se tendrá en cuenta.</b></>
+              : 'cambió de pestaña o salió de la pantalla de la clase.'}
           </div>
           <button type="button" onClick={() => onClose(a.id)} aria-label="Cerrar aviso"
             style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: 15, color: '#1A1A2E', padding: 2 }}>✕</button>
         </div>
-      ))}
+        )
+      })}
       {fuera.length > 0 && (
         <div style={{ pointerEvents: 'auto', padding: '9px 12px', borderRadius: 12, background: 'rgba(26,26,46,.92)', color: '#fff',
           fontSize: 12.5, lineHeight: 1.5, boxShadow: '0 10px 30px rgba(0,0,0,.25)' }}>
-          <b>🚪 Fuera de la clase ahora ({fuera.length}):</b> {fuera.map(p => [p.nombre, p.apellido].filter(Boolean).join(' ')).join(', ')}
+          <b>🚪 Fuera de la clase o en otra pestaña ahora ({fuera.length}):</b> {fuera.map(p => [p.nombre, p.apellido].filter(Boolean).join(' ')).join(', ')}
         </div>
       )}
     </div>
@@ -724,9 +730,17 @@ const Control = ({ session: initial, moduleList, onExit }) => {
   // salió con una pregunta abierta en toda la clase y en cada pregunta.
   // `awayLog[pid] = { name, count, ms, perQ: { 'módulo|índice': {count, ms, out} } }`
   const [awayLog, setAwayLog] = React.useState({})
+  const lastForfeit = React.useRef({}) // pid → hora del último aviso de "respuesta anulada"
   React.useEffect(() => {
-    const ch = subscribeFocus(session.id, ({ pid, name, key, state, ms }) => {
+    const ch = subscribeFocus(session.id, ({ pid, name, key, state, ms, forfeit }) => {
       if (!pid || !key) return
+      // Salió con la pregunta abierta y sin responder: su respuesta no cuenta
+      // (dic 2026). Aviso con nombre y número de pregunta.
+      if (state === 'away' && forfeit) {
+        lastForfeit.current[pid] = Date.now()
+        const qn = Number(String(key).split('|')[1]) + 1
+        alertRef.current?.(pid, name, 'forfeit', qn)
+      }
       setAwayLog(log => {
         const cur = log[pid] || { name, count: 0, ms: 0, perQ: {} }
         const q = cur.perQ[key] || { count: 0, ms: 0, out: false }
@@ -738,53 +752,75 @@ const Control = ({ session: initial, moduleList, onExit }) => {
     return () => unsubscribe(ch)
   }, [session.id])
 
-  // Presencia en la clase (nov 2026): quién tiene la clase abierta. Alerta si un
-  // estudiante SALE de la clase (cerró la pestaña, se fue a otra parte de la
-  // app, perdió conexión) o deja la pestaña, en cualquier fase. Un corte breve
-  // de red no alerta: la salida se confirma a los 5 s si no ha vuelto.
+  // Presencia en la clase (broadcast con latido, dic 2026 — ver liveClient
+  // useClassPresence): alerta si un estudiante SALE de la clase (cerró la
+  // pestaña, se fue a otra parte de la app, perdió conexión) o deja la pestaña,
+  // en cualquier fase. Un 'bye' se confirma a los 5 s (recargar manda 'bye' y
+  // enseguida 'here': no alerta). Sin latido por AULA_GONE_MS = fuera.
   // `exitLog[pid] = { name, exits, aways }` alimenta el informe de cierre.
+  // present[pid] = { pid, name, state: 'here'|'away'|'gone', last }
   const [present, setPresent] = React.useState({})
   const [exitLog, setExitLog] = React.useState({})
-  const [exitAlerts, setExitAlerts] = React.useState([])   // [{ id, pid, name, kind }]
-  const prevPresent = React.useRef({})
+  const [exitAlerts, setExitAlerts] = React.useState([])   // [{ id, pid, name, kind, qn }]
+  const presentRef = React.useRef({})
   const pendingExit = React.useRef({})
+  const alertRef = React.useRef(null)
   const ended = session.status === 'ended' || session.phase === 'podium'
   const endedRef = React.useRef(ended)
   endedRef.current = ended
   React.useEffect(() => {
-    const alertar = (pid, name, kind) => {
+    const alertar = (pid, name, kind, qn = null) => {
       if (endedRef.current) return
-      setExitLog(l => {
+      setExitLog(l => { // 'forfeit' cuenta como salida de pestaña
         const cur = l[pid] || { name, exits: 0, aways: 0 }
         return { ...l, [pid]: { ...cur, name: name || cur.name, [kind === 'exit' ? 'exits' : 'aways']: cur[kind === 'exit' ? 'exits' : 'aways'] + 1 } }
       })
-      const id = `${pid}-${Date.now()}`
-      setExitAlerts(a => [...a.slice(-4), { id, pid, name, kind }])
-      setTimeout(() => setExitAlerts(a => a.filter(x => x.id !== id)), 12000)
+      const id = `${pid}-${kind}-${Date.now()}`
+      setExitAlerts(a => [...a.slice(-4), { id, pid, name, kind, qn }])
+      setTimeout(() => setExitAlerts(a => a.filter(x => x.id !== id)), kind === 'away' ? 12000 : 20000)
       sReveal()
     }
-    const ch = watchClassPresence(session.id, now => {
-      const before = prevPresent.current
-      Object.values(before).forEach(p => {
-        if (!now[p.pid] && !pendingExit.current[p.pid]) {
-          pendingExit.current[p.pid] = setTimeout(() => {
-            delete pendingExit.current[p.pid]
-            if (!prevPresent.current[p.pid]) alertar(p.pid, p.name, 'exit')
-          }, 5000)
-        }
-      })
-      Object.values(now).forEach(p => {
-        if (pendingExit.current[p.pid]) { clearTimeout(pendingExit.current[p.pid]); delete pendingExit.current[p.pid] }
-        if (p.away && before[p.pid] && !before[p.pid].away) alertar(p.pid, p.name, 'away')
-      })
-      prevPresent.current = now
-      setPresent(now)
+    alertRef.current = alertar
+    const put = (pid, patch) => {
+      presentRef.current = { ...presentRef.current, [pid]: { ...(presentRef.current[pid] || { pid }), ...patch } }
+      setPresent(presentRef.current)
+    }
+    const markGone = (pid) => {
+      const p = presentRef.current[pid]
+      if (!p || p.state === 'gone') return
+      put(pid, { state: 'gone' })
+      alertar(pid, p.name, 'exit')
+    }
+    const ch = watchClassPresence(session.id, ({ pid, name, state }) => {
+      const prev = presentRef.current[pid]
+      if (state === 'bye') {
+        if (!pendingExit.current[pid]) pendingExit.current[pid] = setTimeout(() => { delete pendingExit.current[pid]; markGone(pid) }, 5000)
+        put(pid, { name: name || prev?.name, last: Date.now() })
+        return
+      }
+      if (pendingExit.current[pid]) { clearTimeout(pendingExit.current[pid]); delete pendingExit.current[pid] }
+      put(pid, { name: name || prev?.name, state, last: Date.now() })
+      // Dejó la pestaña (venía presente). Si es durante una pregunta sin
+      // responder ya llegó el aviso de "respuesta anulada": no se repite.
+      if (state === 'away' && prev && prev.state === 'here') {
+        setTimeout(() => {
+          if (Date.now() - (lastForfeit.current[pid] || 0) < 4000) return
+          if (presentRef.current[pid]?.state === 'away') alertar(pid, name || prev.name, 'away')
+        }, 1200)
+      }
     })
-    return () => { unsubscribe(ch); Object.values(pendingExit.current).forEach(clearTimeout); pendingExit.current = {} }
+    // Sin latido = fuera de la clase.
+    const sweep = setInterval(() => {
+      const now = Date.now()
+      Object.values(presentRef.current).forEach(p => {
+        if (p.state === 'gone' || !p.last) return
+        if (now - p.last > (p.state === 'away' ? AULA_GONE_AWAY_MS : AULA_GONE_MS)) markGone(p.pid)
+      })
+    }, 5000)
+    return () => { unsubscribe(ch); clearInterval(sweep); Object.values(pendingExit.current).forEach(clearTimeout); pendingExit.current = {}; alertRef.current = null }
   }, [session.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Unidos a la clase que no la tienen abierta ahora (solo los de la clase
-  // guiada o el PIN que ya se conectaron alguna vez en este panel).
-  const fueraAhora = parts.filter(p => exitLog[p.id] && (!present[p.id] || present[p.id].away))
+  // Unidos a la clase que no la tienen abierta ahora (en otra pestaña o fuera).
+  const fueraAhora = parts.filter(p => present[p.id] && present[p.id].state !== 'here')
 
   // Sonidos al cambiar de fase
   const prevPhase = React.useRef(session.phase)
