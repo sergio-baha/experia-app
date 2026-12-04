@@ -350,29 +350,36 @@ export const sendParentReports = async (sessionId, reports) => {
 // del navegador la página sigue "visible" y no avisaba nada. Por eso también
 // cuenta la ventana sin foco (blur). Excepción: el foco dentro de un iframe de
 // la propia página (un video incrustado) no es salir de la clase.
-export const isAwayNow = () =>
-  document.visibilityState === 'hidden' ||
-  (typeof document.hasFocus === 'function' && !document.hasFocus() && document.activeElement?.tagName !== 'IFRAME')
-// cb(true) al salir, cb(false) al volver; solo en los cambios. Devuelve la limpieza.
+// ⚠️ Por EVENTOS, no por estado: no usar document.hasFocus() como punto de
+// partida. Si la ventana del estudiante no tenía el foco cuando se abrió la
+// pregunta (p. ej. el profesor la abrió en otra ventana del mismo equipo), el
+// estado ya decía "fuera" y cambiar de pestaña no era un cambio: no se anulaba
+// la respuesta ni llegaba el aviso. Cada consumidor lleva su propio "fuera"
+// y descarta las repeticiones (blur seguido de pestaña oculta = una salida).
+// cb(true) en cada salida (pestaña oculta, o la ventana pierde el foco con la
+// página visible); cb(false) en cada vuelta (pestaña visible o foco).
 export const watchAway = (cb) => {
-  let away = isAwayNow()
   let t = null
-  const check = () => {
-    const now = isAwayNow()
-    if (now !== away) { away = now; cb(now) }
-  }
   // Pestaña oculta: al instante (el celular puede congelar la página enseguida).
+  const onVis = () => { clearTimeout(t); cb(document.visibilityState === 'hidden') }
   // Foco: con una pausa corta, para que activeElement ya apunte al iframe.
-  const onVis = () => { clearTimeout(t); check() }
-  const onFocusChange = () => { clearTimeout(t); t = setTimeout(check, 150) }
+  const onBlur = () => {
+    clearTimeout(t)
+    t = setTimeout(() => {
+      if (document.visibilityState === 'hidden') return // ya lo contó onVis
+      if (document.activeElement?.tagName === 'IFRAME') return
+      cb(true)
+    }, 150)
+  }
+  const onFocus = () => { clearTimeout(t); if (document.visibilityState !== 'hidden') cb(false) }
   document.addEventListener('visibilitychange', onVis)
-  window.addEventListener('blur', onFocusChange)
-  window.addEventListener('focus', onFocusChange)
+  window.addEventListener('blur', onBlur)
+  window.addEventListener('focus', onFocus)
   return () => {
     clearTimeout(t)
     document.removeEventListener('visibilitychange', onVis)
-    window.removeEventListener('blur', onFocusChange)
-    window.removeEventListener('focus', onFocusChange)
+    window.removeEventListener('blur', onBlur)
+    window.removeEventListener('focus', onFocus)
   }
 }
 
@@ -417,7 +424,9 @@ export const useClassPresence = (sessionId, who, active = true) => {
     const topic = aulaTopic(sessionId)
     const ch = freshChannel(topic)
     let ready = false
-    const state = () => (isAwayNow() ? 'away' : 'here')
+    // "Fuera" propio, por eventos (ver watchAway); arranca según la pestaña.
+    let away = document.visibilityState === 'hidden'
+    const state = () => (away ? 'away' : 'here')
     const payload = (s) => ({ pid, name: nameRef.current, state: s })
     const send = (s = state()) => { if (ready && activeRef.current) ch.send({ type: 'broadcast', event: 'aula', payload: payload(s) }).catch(() => {}) }
     // Salir, volver o cerrar: en el acto, también por REST (ver sendUrgent).
@@ -425,9 +434,11 @@ export const useClassPresence = (sessionId, who, active = true) => {
     ch.on('broadcast', { event: 'ping' }, () => send())
     ch.subscribe(status => { if (status === 'SUBSCRIBED') { ready = true; send() } })
     const beat = setInterval(() => send(), AULA_BEAT_MS)
-    const stopAway = watchAway(away => {
-      sendNow(away ? 'away' : 'here')
-      if (!away && activeRef.current) setReturns(n => n + 1)
+    const stopAway = watchAway(out => {
+      if (out === away) return
+      away = out
+      sendNow(out ? 'away' : 'here')
+      if (!out && activeRef.current) setReturns(n => n + 1)
     })
     const onUnload = (e) => { if (activeRef.current) { e.preventDefault(); e.returnValue = '' } }
     const onHide = () => sendNow('bye') // cerrar la pestaña o recargar (mejor esfuerzo)

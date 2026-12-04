@@ -588,8 +588,11 @@ const Launcher = ({ onStarted }) => {
 
   const inp = { padding: '10px 12px', borderRadius: 10, border: '1.5px solid var(--border)', fontFamily: 'var(--font)', fontSize: 14, width: '100%', boxSizing: 'border-box', background: 'var(--white)' }
 
+  // <main> tiene overflow:hidden: la página trae su propio scroll (alto fijo),
+  // o con la ruta + QR el botón "Iniciar" quedaba fuera de alcance.
   return (
-    <div style={{ maxWidth: 640, margin: '0 auto', padding: '32px 20px' }}>
+    <div style={{ height: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <div style={{ maxWidth: 640, margin: '0 auto', padding: '32px 20px 60px' }}>
       <div style={{ textAlign: 'center', marginBottom: 24 }}>
         <div style={{ fontSize: 40 }}>🎮</div>
         <h1 style={{ fontSize: 24, fontWeight: 800, color: 'var(--dark)', margin: '8px 0 4px' }}>Clase en Vivo Guiada</h1>
@@ -669,6 +672,7 @@ const Launcher = ({ onStarted }) => {
       <Btn variant="gradient" size="lg" full disabled={!moduleList.length || busy || loading} onClick={start}>
         {busy ? 'Creando…' : '▶ Iniciar clase en vivo'}
       </Btn>
+    </div>
     </div>
   )
 }
