@@ -1,5 +1,5 @@
 import React from 'react'
-import { useStore, nav, switchCourse, isBaseCourse } from '../store/store.jsx'
+import { useStore, nav, switchCourse, isBaseCourse, groupCoursesByProduct } from '../store/store.jsx'
 import { useMobile, CheckIc } from './ui.jsx'
 import { fetchJoinedCourses } from '../lib/liveClient.js'
 
@@ -17,6 +17,7 @@ const CourseSwitcher = React.memo(() => {
   const courses    = useStore(s => s.courses);
   const userCourses = useStore(s => s.userCourses);
   const userId     = useStore(s => s.user?.id);
+  const products   = useStore(s => s.products);
   const currentId  = useStore(s => s.enrolledCourseId);
   const page       = useStore(s => s.page);
   const isMobile   = useMobile();
@@ -98,7 +99,14 @@ const CourseSwitcher = React.memo(() => {
             Cambiar de sala
           </div>
           <div style={{ maxHeight: 'min(60vh, 380px)', overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {options.map(c => {
+            {groupCoursesByProduct(options, products, courses).map((group, gi, groups) => (
+              <React.Fragment key={group.product?.id || 'none'}>
+                {groups.length > 1 && (
+                  <div style={{ padding: gi ? '10px 12px 4px' : '4px 12px', fontSize: 10, fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>
+                    {group.product?.icon ? group.product.icon + ' ' : ''}{group.product?.name || 'Otros cursos'}
+                  </div>
+                )}
+            {group.courses.map(c => {
               const active = c.id === currentId;
               return (
                 <button key={c.id} onClick={() => choose(c)} disabled={!!switching}
@@ -113,6 +121,8 @@ const CourseSwitcher = React.memo(() => {
                 </button>
               );
             })}
+              </React.Fragment>
+            ))}
           </div>
           {err && <div role="alert" style={{ padding: '0 16px 12px', fontSize: 12, fontWeight: 600, color: 'var(--error)' }}>{err}</div>}
         </div>

@@ -354,9 +354,12 @@ const ChecklistDropdown = ({ label, items, stateOf, onToggle, width=260, accent=
             borderRadius:12, boxShadow:'var(--sh-lg)', padding:6 }}>
             {items.length === 0
               ? <div style={{ padding:'10px 12px', fontSize:12, color:'var(--subtle)' }}>{emptyText}</div>
-              : items.map(it => (
-                  <ChecklistItem key={it.id} item={it} state={stateOf(it)} onToggle={onToggle} accent={accent} />
-                ))
+              : items.map(it => it.heading
+                  // Título de grupo (no se marca): { id, heading: true, label }
+                  ? <div key={it.id} style={{ padding:'8px 10px 2px', fontSize:10, fontWeight:800, color:'var(--muted)',
+                      textTransform:'uppercase', letterSpacing:1 }}>{it.label}</div>
+                  : <ChecklistItem key={it.id} item={it} state={stateOf(it)} onToggle={onToggle} accent={accent} />
+                )
             }
           </div>
         </>,

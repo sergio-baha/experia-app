@@ -3,7 +3,7 @@ import {
   useStore, INITIAL_INSTITUTIONS, AREAS, ALL_AREAS,
   createAccount, deleteAccount, changeAccountArea, changeAccountInstitution, resetStudentProgress, setAccountActive,
   assignInstructorInstitution, removeInstructorInstitution, assignRouteToInstitution,
-  bulkCreateAccounts, setUserCourseAccess, setUserCourseAccessBulk, isBaseCourse,
+  bulkCreateAccounts, setUserCourseAccess, setUserCourseAccessBulk, isBaseCourse, groupCoursesByProduct,
   setAccountUiVariant
 } from '../store/store.jsx'
 import {
@@ -389,6 +389,7 @@ const InstructorAssignmentPanel = () => {
 const UserCoursesModal = ({ acc, onClose }) => {
   const courses     = useStore(s => s.courses || []);
   const userCourses = useStore(s => s.userCourses || []);
+  const products    = useStore(s => s.products || []);
   const [savingId, setSavingId] = React.useState(null);
   const [error, setError] = React.useState(null);
 
@@ -441,7 +442,14 @@ const UserCoursesModal = ({ acc, onClose }) => {
             </div>
           ) : (
             <div style={{ display:'flex', flexDirection:'column', gap:8, maxHeight:340, overflow:'auto', marginBottom:8 }}>
-              {activeCourses.map(course => {
+              {groupCoursesByProduct(activeCourses, products, courses).map((group, _, groups) => (
+              <React.Fragment key={group.product?.id || 'none'}>
+                {groups.length > 1 && (
+                  <div style={{ fontSize:11, fontWeight:800, color:'var(--muted)', textTransform:'uppercase', letterSpacing:1, marginTop:4 }}>
+                    {group.product?.icon ? group.product.icon + ' ' : ''}{group.product?.name || 'Sin producto'}
+                  </div>
+                )}
+              {group.courses.map(course => {
                 const checked = granted.has(course.id);
                 return (
                   <label key={course.id} style={{ display:'flex', alignItems:'center', gap:12, padding:'12px 14px', borderRadius:12,
@@ -460,6 +468,8 @@ const UserCoursesModal = ({ acc, onClose }) => {
                   </label>
                 );
               })}
+              </React.Fragment>
+              ))}
             </div>
           )}
 
@@ -487,6 +497,7 @@ const AdminPage = () => {
   const accounts = useStore(s => s.accounts);
   const institutions = useStore(s => s.institutions || INITIAL_INSTITUTIONS);
   const courses = useStore(s => s.courses || []);
+  const products = useStore(s => s.products || []);
   const userCourses = useStore(s => s.userCourses || []);
   const isMobile = useMobile();
 
@@ -901,7 +912,11 @@ const AdminPage = () => {
           </span>
           <ChecklistDropdown
             label={bulkBusy ? '⏳ Aplicando…' : '📚 Cursos'}
-            items={activeCourses.map(c => ({ id: c.id, label: c.name }))}
+            items={groupCoursesByProduct(activeCourses, products, courses).flatMap((g, _, gs) => [
+              ...(gs.length > 1 ? [{ id: 'h:' + (g.product?.id || 'none'), heading: true,
+                label: (g.product?.icon ? g.product.icon + ' ' : '') + (g.product?.name || 'Sin producto') }] : []),
+              ...g.courses.map(c => ({ id: c.id, label: c.name })),
+            ])}
             stateOf={it => courseGroupState(it.id)}
             onToggle={(it, next) => handleBulkCourse(activeCourses.find(c => c.id === it.id), next)}
             disabled={bulkBusy || selectedIds.length === 0}

@@ -1,5 +1,5 @@
 import React from 'react'
-import { useStore, nav, doLogout, enrollInCourse, isBaseCourse } from '../store/store.jsx'
+import { useStore, nav, doLogout, enrollInCourse, isBaseCourse, groupCoursesByProduct } from '../store/store.jsx'
 import { useMobile, LogoImg, Btn } from '../components/ui.jsx'
 
 // Esta pantalla no tiene menú lateral: sin esto no habría cómo salir.
@@ -14,6 +14,7 @@ const CourseSelection = () => {
   const courses            = useStore(s => s.courses || []);
   const userCourses        = useStore(s => s.userCourses || []);
   const user               = useStore(s => s.user);
+  const products           = useStore(s => s.products || []);
   const isMobile           = useMobile();
   const [pending, setPending]   = React.useState(null);
   const [enrolling, setEnrolling] = React.useState(false);
@@ -68,8 +69,20 @@ const CourseSelection = () => {
           <p style={{ fontSize: 14, color: 'var(--muted)' }}>Selecciona la ruta de formación en la que quieres inscribirte.</p>
         </div>
 
+        {(() => {
+          // Agrupados por producto (0096). Con un solo grupo no se pinta el título.
+          const groups = groupCoursesByProduct(availableCourses, products, courses);
+          const showHeads = groups.length > 1;
+          return groups.map(group => (
+        <div key={group.product?.id || 'none'} style={{ marginBottom: 24 }}>
+          {showHeads && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <span style={{ fontSize: 20 }}>{group.product?.icon || '📦'}</span>
+              <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--dark)' }}>{group.product?.name || 'Otros cursos'}</span>
+            </div>
+          )}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-          {availableCourses.map(course => (
+          {group.courses.map(course => (
             <button key={course.id} onClick={() => setPending(course)}
               style={{ padding: '24px 20px', borderRadius: 18, border: `2px solid ${pending?.id === course.id ? (course.color || 'var(--orange)') : 'var(--border)'}`,
                 background: pending?.id === course.id ? (course.color || 'var(--orange)') + '12' : 'var(--white)',
@@ -84,6 +97,9 @@ const CourseSelection = () => {
             </button>
           ))}
         </div>
+        </div>
+          ));
+        })()}
 
         {pending && (
           <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center', gap: 12 }}>
