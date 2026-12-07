@@ -156,7 +156,8 @@ const useStore = (sel) => { /* React hook */ };
 | `challenge_attempts` | Challenge answers |
 | `messages` | Instructor feedback |
 | `route_configs` | Custom learning routes |
-| `courses` | Course definitions |
+| `products` | Nivel sobre los cursos: GenIA, Semana de capacitación, Capacitación docente (migration 0096) |
+| `courses` | Course definitions (`product_id` → `products`) |
 | `course_modules` | Modules per course |
 | `course_enrollments` | Student ↔ course matrícula (drives course switcher + `enrolledCourseId`) |
 | `user_courses` | Per-user course access grant (strict gate, migration 0018) |
@@ -179,6 +180,11 @@ const useStore = (sel) => { /* React hook */ };
 - `profiles.is_active` and `institutions.is_active` (both default `true`).
 - A non-admin is blocked if their profile **or** their institution is inactive. Admins are never blocked.
 - Enforced frontend-side via `getAccessBlockReason()` at login (`login.jsx`, shows message) and session restore (`main.jsx`, silent sign-out). Toggled from AdminUsers / AdminSchools. ⚠️ Currently logged-in users are blocked on next session, not kicked live.
+
+**Productos (dic 2026, `0096`): Producto → cursos → módulos.** `products` (id = slug de texto) + `courses.product_id`. Iniciales: `genia` (GenIA: cursos de capacitación de la plataforma, MOOC), `semana-capacitacion` (cursos de temática para estudiantes) y `capacitacion-docente` (por ahora DCE). La migración clasificó los cursos base por tema/nombre; se corrige en Admin → Cursos (selector "🗂️ Producto" del curso y botón "🗂️ Productos" para crear/editar/borrar productos, solo admin por RLS).
+- El producto vive en el **curso base**: copias por colegio y plantillas lo heredan (trigger `courses_inherit_product` al crearlas y `courses_propagate_product` al cambiar el del base; el frontend además lo resuelve por el base con `courseProductId`).
+- **Solo agrupa, no da acceso**: el acceso sigue siendo `user_courses`. `groupCoursesByProduct(list, products, courses)` (store) agrupa en Admin → Cursos (con filtro), Admin → Usuarios (modal de acceso y "📚 Cursos" en masa: `ChecklistDropdown` acepta ítems `{heading:true}`), "Elige tu curso" y el selector de sala. Con un solo grupo no se pintan títulos. Sin la migración, `loadProducts` deja `products: []` y todo se ve como antes.
+- Borrar un producto deja sus cursos "sin producto" (`on delete set null`), no borra cursos.
 
 **Course access — THREE tables that must stay in sync** (migration 0018):
 A student seeing/entering a course depends on three separate tables. Mismatches between them are a recurring source of "el curso no aparece" bugs:
@@ -1045,6 +1051,19 @@ Lógica pura y TEXTOS en `src/lib/liveReport.js`; bloques visuales en
   anulación en `live_answers` (migración).
 - **Imágenes que "sacaban de la plataforma" (nov 2026):** abrir una imagen en pestaña nueva es una navegación y el service worker respondía con la app (index.html). `navigateFallbackDenylist` (vite.config.js) excluye ahora toda ruta con extensión de archivo. No quitar esa regla.
 
+### 19. Capacitación CEINFES: prueba de entrada y salida por QR (dic 2026)
+
+Producto `capacitacion-ceinfes`. Sus cursos (`courses.assessment_mode = 'prepost'`) no tienen ruta: son una prueba de **entrada** y una de **salida** de una capacitación presencial que se hace fuera de la plataforma. Backend: `0097_capacitacion_ceinfes_prepost.sql` (probada con `scripts/test-migraciones/run-prepost-0097.mjs`). Primer curso: **Capacitación Uppie HSE** (5 + 5 preguntas del Word `Curso capacitacion/Pruebas entrada y salida Capacitacion HSE.docx`).
+
+- **Los asistentes NO tienen cuenta.** Escanean un QR → `#/prueba/<CÓDIGO>-entrada|salida` (`PrePostPlay.jsx`, página pública en `PUBLIC_PAGES`). Se identifican con nombre + correo; **el correo une las dos pruebas** (normalizado a minúsculas; el nombre que vale es el de la entrada). Casilla de autorización de datos obligatoria. Las respuestas en curso se guardan en `localStorage` (`experia:prueba:<código>:<fase>`).
+- **Quién lo dirige:** el admin, todos los cursos; un tutor, solo los que el admin le asignó en Admin → Usuarios → Cursos (`user_courses`, `canHostPrepostCourse`/`selectHasPrepostAccess` en el store). Sin ninguno asignado, el tutor no ve el menú. Es solo de interfaz: `create_prepost_session` acepta a cualquier instructor.
+- **Tutor** (`PrePostHost.jsx`, page `prepost-host`, "Capacitación CEINFES" en el menú de instructor y admin): crea un **grupo** por capacitación (`create_prepost_session`), proyecta el QR de entrada (abierta al crear), abre la de salida al terminar (cerrada hasta entonces), ve el avance (refresco cada 8 s con una prueba abierta) y genera el **PDF** del grupo (`window.print`, resumen + aciertos por pregunta + una ficha por asistente). **No se envía nada por correo** (decisión del equipo): cada asistente descarga su informe en PDF al terminar la salida.
+- **Anti-trampa:** los asistentes solo usan RPC `security definer` (`prepost_get_test` sin `correct`, `prepost_lookup`, `prepost_submit` que califica en el servidor). El informe completo (con respuestas correctas) solo vuelve al enviar la **salida**. Una respuesta por asistente y prueba: repetir devuelve `already` (y en la salida, el mismo informe).
+- **El grupo guarda una COPIA de las preguntas** (`pre_questions`/`post_questions`, con respuestas): editar el curso solo afecta a los grupos nuevos.
+- **Preguntas:** Admin → Cursos → "📝 Pruebas" en la fila del curso (reutiliza `QuizCreatorModal`); se guardan en dos módulos quiz con `challenge_data.phase = 'pre'|'post'`. Sin la marca, el primer quiz por orden es la entrada y el segundo la salida. Un curso nuevo de este tipo: crearlo en Admin → Cursos con la casilla "Prueba de entrada y salida por QR" y el producto Capacitación CEINFES. No aparece en Aula en Vivo.
+- Lógica pura del informe en `src/lib/prepost.js` (`buildReport`, `buildGroupReports`, `groupSummary`, `questionStats`); vista en `components/PrePostReport.jsx` (colores literales, se imprime).
+- ⚠️ `prepost_lookup` y el `already` de la salida dejan ver el informe a quien conozca código + correo de otra persona. Se aceptó por ser de bajo riesgo (resultados de una prueba corta); no reutilizar este patrón para datos sensibles.
+
 ## File Structure
 
 ```
@@ -1098,6 +1117,8 @@ src/
     ├── CloneUnitDashboard.jsx  # PILOTO clon: tablero de solo lectura con el orden de unidades del libro + ejes
     ├── LivePlay.jsx            # Clase en Vivo — enlace o QR #/live/<código>: guarda el código y lleva a iniciar sesión (0091)
     ├── LiveHost.jsx            # Modo Aula en Vivo — profesor (page 'live-host': lanzador + panel)
+    ├── PrePostHost.jsx         # Capacitación CEINFES — tutor: grupos, QR de entrada/salida, PDF del grupo (page 'prepost-host')
+    ├── PrePostPlay.jsx         # Capacitación CEINFES — asistente sin cuenta: #/prueba/<código>-entrada|salida
     ├── MyLiveClasses.jsx       # Mis clases en vivo: repaso del estudiante (page 'live-history')
     ├── AdminFeedback.jsx       # Admin → Comentarios de profesores (page 'admin-feedback')
     ├── AvatarStudio.jsx        # Pestaña "Mi avatar" del perfil (solo con curso temático)
@@ -1254,6 +1275,8 @@ VITE_SUPABASE_ANON_KEY=eyJ...
    - ⚠️ **Sin aplicar `0093`** (dic 2026: Ciencias pasa a los bancos `bi-`/`fi-`/`qu-` con rejilla; `mt-176` en su lugar, §14). Probada con `scripts/test-migraciones/run-bancos-0093.mjs`.
    - Aplicada `0091` (dic 2026: entrar a la Clase en Vivo con cuenta y código + candado de todos los cursos hasta la primera clase, §8). Probada con `scripts/test-migraciones/run-live-codigo.mjs`.
    - Aplicada `0094` (dic 2026: el candado de la primera clase en vivo vuelve a ser por curso — `requires_live_to_start` del curso base + RPC `live_gate_open`; quedaron marcados los cursos base con tema y desmarcados DCE, GENIA y MOOC, §8).
+   - Aplicada `0096` (dic 2026: productos — tabla `products` + `courses.product_id` + clasificación inicial). Probada con `scripts/test-migraciones/run-productos-0096.mjs`.
+   - Aplicada `0097` (dic 2026: Capacitación CEINFES, prueba de entrada y salida por QR, §19).
    - **Pendiente** `0095` (dic 2026: quita la portada del libro en «El rastro de tu sangre en la nieve» —lc-001 a lc-003— de las rondas guardadas y de las clases abiertas). Probada con `scripts/test-migraciones/run-portada-0095.mjs`.
    - Aplicada `0082` (biblioteca de versiones de ruta: `courses.version_note`, `courses.is_template` + RLS de plantillas, §16). Probada con `scripts/test-migraciones/run-versiones-ruta.mjs`.
    - Aplicada `0081` (llena los módulos que aún dicen "Pendiente" —apertura 1, estructura Saber 2, pausa activa 5— copiando, dentro de cada familia de curso y por título, el módulo ya lleno de otra copia). Causa: 0064–0067 y 0069 solo llenaron UNA copia por colegio de cada asignatura; la **ruta base** (la que ve un colegio sin versión propia, p. ej. CEINFES) quedó con "Pendiente". Probada con `scripts/test-migraciones/run-pendientes-base.mjs`.

@@ -377,6 +377,66 @@ const dbRowsToCourseModules = (rows, areaId = null) => {
 // módulos y NUNCA se ofrecen como cursos seleccionables ni asignables.
 const isBaseCourse = (c) => !!c && c.is_active && !c.parent_course_id;
 
+// ---- Productos (0096): Producto → cursos → módulos ----
+// El producto vive en el curso BASE; una copia por colegio o una plantilla sigue
+// al suyo (también lo copia un trigger, pero aquí no se depende de eso).
+const courseProductId = (course, courses) => {
+  if (!course) return null;
+  if (!course.parent_course_id) return course.product_id || null;
+  const base = (courses || []).find(c => c.id === course.parent_course_id);
+  return base?.product_id || course.product_id || null;
+};
+
+// Agrupa `list` por producto, en el orden de los productos (sort_order). Los
+// cursos sin producto (o con uno borrado/inactivo) van al final en un grupo
+// con product = null. Grupos vacíos no se devuelven.
+const groupCoursesByProduct = (list, products, courses = list) => {
+  const prods = [...(products || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name));
+  const byId = new Map(prods.map(p => [p.id, { product: p, courses: [] }]));
+  const loose = { product: null, courses: [] };
+  (list || []).forEach(c => (byId.get(courseProductId(c, courses)) || loose).courses.push(c));
+  return [...byId.values(), loose].filter(g => g.courses.length > 0);
+};
+
+// Capacitación CEINFES (0097): cursos de prueba de entrada y salida que esta
+// persona puede dirigir. El admin, todos; el tutor, los que el admin le asignó
+// en Admin → Usuarios (user_courses), como cualquier otro curso.
+const canHostPrepostCourse = (s, c) => !!c && c.assessment_mode === 'prepost' && c.is_active && !c.parent_course_id
+  && (s.user?.role === 'admin'
+    || (s.userCourses || []).some(uc => uc.user_id === s.user?.id && uc.is_active && uc.course_id === c.id));
+// Booleano: seguro para useStore (no devuelve un array nuevo en cada lectura).
+const selectHasPrepostAccess = (s) => (s.courses || []).some(c => canHostPrepostCourse(s, c));
+
+const loadProducts = async () => {
+  const { data, error } = await supabase.from('products').select('*').order('sort_order');
+  // Sin la migración 0096 la tabla no existe: todo sigue funcionando sin agrupar.
+  if (error) { console.warn('loadProducts:', error.message); XS.set({ products: [] }); return; }
+  XS.set({ products: data || [] });
+};
+
+const saveProduct = async (product) => {
+  const { id, name, description, icon, color, sort_order, is_active, isNew } = product;
+  const row = { name: (name || '').trim(), description: description || null, icon: icon || null,
+    color: color || '#E8732C', sort_order: Number(sort_order) || 0, is_active: is_active !== false,
+    updated_at: new Date().toISOString() };
+  const q = isNew
+    ? supabase.from('products').insert({ id, ...row })
+    : supabase.from('products').update(row).eq('id', id);
+  const { error } = await q;
+  if (error) { console.error('saveProduct:', error); return { error: error.message }; }
+  await loadProducts();
+  return { ok: true };
+};
+
+// Borrar un producto deja sus cursos "sin producto" (on delete set null); no
+// borra ningún curso.
+const deleteProduct = async (id) => {
+  const { error } = await supabase.from('products').delete().eq('id', id);
+  if (error) { console.error('deleteProduct:', error); return { error: error.message }; }
+  await Promise.all([loadProducts(), loadCourses()]);
+  return { ok: true };
+};
+
 // Selector del tema inmersivo del curso activo (para useStore). Compartido por
 // CourseAmbient y CharacterBubble para no duplicar la lógica de resolución.
 const selectActiveCourseTheme = (s) =>
@@ -476,7 +536,8 @@ const DEF = {
   namedRoutes: [],
   instructorInstitutions: [],
   // Multi-curso
-  courses: [],              // [{ id, name, description, cover_image, color, is_active }]
+  products: [],             // [{ id, name, description, icon, color, sort_order, is_active }] — nivel sobre los cursos (0096)
+  courses: [],              // [{ id, name, description, cover_image, color, is_active, product_id }]
   institutionCourses: [],   // [{ id, institution_id, course_id, is_active, expires_at }] expires_at null = indefinido
   userCourses: [],          // [{ id, user_id, course_id, is_active }] acceso por usuario
   courseModules: [],        // módulos del curso activo (ya convertidos con dbModToAppMod)
@@ -510,7 +571,7 @@ const nav = (page, nodeId) => {
 // Sincroniza page/nodeId con location.hash (#/pagina/nodo) sin librería de
 // router: habilita el botón atrás del navegador y deep links compartibles.
 // Páginas accesibles sin sesión (deep links públicos)
-const PUBLIC_PAGES = ['cert', 'live'];
+const PUBLIC_PAGES = ['cert', 'live', 'prueba'];
 const hashFor = (page, nodeId) => '#/' + page + (nodeId ? '/' + encodeURIComponent(nodeId) : '');
 const parseHash = () => {
   const h = window.location.hash.replace(/^#\/?/, '');
@@ -1711,6 +1772,7 @@ const loadCourses = async () => {
   const [{ data: coursesData }, { data: icData }] = await Promise.all([
     supabase.from('courses').select('*').order('created_at'),
     supabase.from('institution_courses').select('*'),
+    loadProducts(),
   ]);
   XS.set({
     courses: coursesData || [],
@@ -1854,9 +1916,11 @@ const loadSessionCatalogs = () => {
     .finally(() => XS.set({ coursesLoaded: true }));
 };
 
-const createCourse = async ({ name, description, color, coverImage, areaId, theme, requiresLive }) => {
+const createCourse = async ({ name, description, color, coverImage, areaId, theme, requiresLive, productId, prepost }) => {
   const { data, error } = await supabase.from('courses').insert({
     name, description, color: color || '#E8732C',
+    ...(productId ? { product_id: productId } : {}),
+    ...(prepost ? { assessment_mode: 'prepost' } : {}),
     cover_image: coverImage || null, is_active: true,
     area_id: areaId || null,
     theme: theme || null,
@@ -2652,6 +2716,6 @@ export {
   hashFor, issueCertificate, getActiveCourseTheme, reactCharacter,
   setPreviewMode,
   loadWorkshopAccess, isWorkshopEnabled, setWorkshopAccess, setWorkshopAccessBulk,
-  dbRowsToCourseModules, isBaseCourse, selectActiveCourseTheme, selectRequiresLiveToStart, loadSessionCatalogs,
+  dbRowsToCourseModules, isBaseCourse, courseProductId, groupCoursesByProduct, canHostPrepostCourse, selectHasPrepostAccess, loadProducts, saveProduct, deleteProduct, selectActiveCourseTheme, selectRequiresLiveToStart, loadSessionCatalogs,
   getCourseCertConfig, getCourseDisplayName, issueCourseCertificate,
 };

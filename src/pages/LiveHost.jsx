@@ -453,7 +453,8 @@ const Launcher = ({ onStarted }) => {
   const userCourses = useStore(s => s.userCourses) || []
 
   const allowedIds = new Set(userCourses.filter(uc => uc.user_id === user?.id && uc.is_active).map(uc => uc.course_id))
-  const myCourses = courses.filter(c => c.is_active && (allowedIds.size === 0 || allowedIds.has(c.id)))
+  // Los cursos de prueba de entrada y salida (Capacitación CEINFES, 0097) no se dan en vivo.
+  const myCourses = courses.filter(c => c.is_active && !c.assessment_mode && (allowedIds.size === 0 || allowedIds.has(c.id)))
 
   // Colegio de ESTA clase (dic 2026). Un profesor puede dar el curso en varios
   // colegios (instructor_institutions), uno a la vez. La clase se crea sobre la

@@ -97,6 +97,8 @@ const AdminPage             = React.lazy(() => import('./pages/AdminUsers.jsx'))
 const ForumPage             = React.lazy(() => import('./pages/forum.jsx'))
 const CertPage              = React.lazy(() => import('./pages/CertPage.jsx'))
 const LivePlayPage          = React.lazy(() => import('./pages/LivePlay.jsx'))
+const PrePostPlayPage       = React.lazy(() => import('./pages/PrePostPlay.jsx'))
+const PrePostHostPage       = React.lazy(() => import('./pages/PrePostHost.jsx'))
 const LiveHostPage          = React.lazy(() => import('./pages/LiveHost.jsx'))
 const MyLiveClassesPage     = React.lazy(() => import('./pages/MyLiveClasses.jsx'))
 // Informes de la Clase en Vivo (nov 2026, 0090)
@@ -230,6 +232,8 @@ const App = () => {
   // Aula en Vivo: entrada por enlace o QR (#/live/<código>). Pública solo para
   // poder pedir el inicio de sesión: guarda el código y lleva al curso (0091).
   if (page === 'live') return <React.Suspense fallback={<PageSpinner />}><LivePlayPage /></React.Suspense>;
+  // Capacitación CEINFES: prueba de entrada/salida por QR, sin cuenta (0097).
+  if (page === 'prueba') return <React.Suspense fallback={<PageSpinner />}><PrePostPlayPage /></React.Suspense>;
   if (!isLoggedIn) { setTimeout(() => nav('landing'), 0); return null; }
 
   const role = user?.role;
@@ -301,6 +305,7 @@ const App = () => {
         case 'closing-record':   return <ClosingRecordPage />;
         case 'clone-groups':     return <CloneGroupsPage />;
         case 'live-host':        return <LiveHostPage />;
+        case 'prepost-host':     return <PrePostHostPage />;
         case 'forum':            return <ForumPage />;
         case 'profile':          return <ProfilePage />;
         default:                 return <AdminPage />;
@@ -324,6 +329,7 @@ const App = () => {
         case 'closing-record':   return <ClosingRecordPage />;
         case 'clone-groups':     return <CloneGroupsPage />;
         case 'live-host':        return <LiveHostPage />;
+        case 'prepost-host':     return <PrePostHostPage />;
         case 'forum':            return <ForumPage />;
         case 'profile':          return <ProfilePage />;
         default:                 return <InstructorDashboard />;

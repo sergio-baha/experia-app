@@ -1,5 +1,5 @@
 import React from 'react'
-import { useStore, nav, doLogout, AREAS, ALL_AREAS, isCloneUser, openRoomLobby, selectHasManyRooms, selectUsesRoomLobby } from '../store/store.jsx'
+import { useStore, nav, doLogout, AREAS, ALL_AREAS, isCloneUser, openRoomLobby, selectHasManyRooms, selectUsesRoomLobby, selectHasPrepostAccess } from '../store/store.jsx'
 import {
   useMobile, LogoImg, MapIc, GameIc, FileIc, UserIc, BookIc,
   SchoolIc, BarIc, ClockIc, UsersIc, LogOutIc, XIc, MsgIc, ChevRIc, TargetIc, CheckIc
@@ -15,6 +15,8 @@ const Sidebar = React.memo(({ mobileOpen, onMobileClose }) => {
   // "Cambiar de sala" también para quien tiene un solo curso de temática: en la
   // sala de entrada escribe el código de la clase en vivo.
   const hasManyRooms = useStore(s => selectHasManyRooms(s) || selectUsesRoomLobby(s));
+  // Capacitación CEINFES: el tutor solo la ve si tiene asignado algún curso de ese tipo.
+  const hasPrepost = useStore(selectHasPrepostAccess);
   const isMobile = useMobile();
   const [collapsed, setCollapsed] = React.useState(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
@@ -49,6 +51,7 @@ const Sidebar = React.memo(({ mobileOpen, onMobileClose }) => {
     { key: 'instructor-route',     label: 'Ruta',         icon: <MapIc s={19} />,  active: ['instructor-route'] },
     { key: 'route-versions',       label: 'Versiones de ruta', icon: <BookIc s={19} />, active: ['route-versions'] },
     { key: 'live-host',            label: 'Aula en Vivo', icon: <GameIc s={19} />, active: ['live-host'] },
+    { key: 'prepost-host',         label: 'Capacitación CEINFES', icon: <span aria-hidden="true" style={{ width: 19, textAlign: 'center', fontSize: 16 }}>📋</span>, active: ['prepost-host'] },
     { key: 'school-report',        label: 'Informe del colegio', icon: <span aria-hidden="true" style={{ width: 19, textAlign: 'center', fontSize: 16 }}>🏫</span>, active: ['school-report'] },
     { key: 'school-ranking',       label: 'Ranking del colegio', icon: <span aria-hidden="true" style={{ width: 19, textAlign: 'center', fontSize: 16 }}>🏆</span>, active: ['school-ranking'] },
     { key: 'forum',                label: 'Comunidad',    icon: <MsgIc s={19} />,  active: ['forum'] },
@@ -60,6 +63,7 @@ const Sidebar = React.memo(({ mobileOpen, onMobileClose }) => {
     { key: 'admin-schools',    label: 'Colegios',   icon: <SchoolIc s={19} />, active: ['admin-schools'] },
     { key: 'admin-analytics',  label: 'Analítica',  icon: <BarIc s={19} />,   active: ['admin-analytics'] },
     { key: 'admin-feedback',   label: 'Comentarios', icon: <MsgIc s={19} />,  active: ['admin-feedback'] },
+    { key: 'prepost-host',         label: 'Capacitación CEINFES', icon: <span aria-hidden="true" style={{ width: 19, textAlign: 'center', fontSize: 16 }}>📋</span>, active: ['prepost-host'] },
     { key: 'school-report',    label: 'Informe del colegio', icon: <span aria-hidden="true" style={{ width: 19, textAlign: 'center', fontSize: 16 }}>🏫</span>, active: ['school-report'] },
     { key: 'school-ranking',   label: 'Ranking del colegio', icon: <span aria-hidden="true" style={{ width: 19, textAlign: 'center', fontSize: 16 }}>🏆</span>, active: ['school-ranking'] },
     { key: 'instructor-items', label: 'Análisis de ítems', icon: <TargetIc s={19} />, active: ['instructor-items'] },
@@ -83,11 +87,11 @@ const Sidebar = React.memo(({ mobileOpen, onMobileClose }) => {
     ...instructorItems,
   ];
 
-  const items = isClone && role === 'student'    ? cloneStudentItems
+  const items = (isClone && role === 'student'    ? cloneStudentItems
               : isClone && role === 'instructor' ? cloneTutorItems
               : role === 'instructor' ? instructorItems
               : role === 'admin'      ? adminItems
-              : studentItems;
+              : studentItems).filter(it => it.key !== 'prepost-host' || hasPrepost);
 
   const handleNav = (e, key) => {
     // Allow Ctrl/Cmd+click and middle-click to open in new tab naturally

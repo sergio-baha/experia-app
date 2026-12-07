@@ -1,7 +1,8 @@
 import React from 'react'
-import { useStore, AREAS, ALL_AREAS, loadCourses, createCourse, updateCourse, deleteCourse, toggleCourseForInstitution, setInstitutionCourseExpiry, loadCourseModules, loadCourseRoster, saveCourseRoster } from '../store/store.jsx'
+import { useStore, AREAS, ALL_AREAS, loadCourses, createCourse, updateCourse, deleteCourse, toggleCourseForInstitution, setInstitutionCourseExpiry, loadCourseModules, loadCourseRoster, saveCourseRoster, groupCoursesByProduct, saveProduct, deleteProduct } from '../store/store.jsx'
 import { useMobile, PlusIc, TrashIc, EditIc, CheckIc, XIc, Btn, Modal, ChecklistDropdown, ImageUploader, FileUploader } from '../components/ui.jsx'
 import { StatsRow, SearchInput, Pill, EmptyState, RowMenu } from '../components/adminUI.jsx'
+const QuizCreatorModal = React.lazy(() => import('../components/route-editor/QuizCreatorModal.jsx'))
 import { supabase } from '../lib/supabaseClient.js'
 
 // Pista descriptiva por tema inmersivo (se muestra al seleccionarlo en el form).
@@ -168,7 +169,10 @@ const CourseForm = ({ initial, onSave, onCancel }) => {
     areaId: initial?.area_id || '',
     theme: initial?.theme || '',
     requiresLive: !!initial?.requires_live_to_start,
+    productId: initial?.product_id || '',
+    prepost: initial?.assessment_mode === 'prepost',
   })
+  const products = useStore(s => s.products || [])
   // El interruptor se lee del curso BASE (0094): en una copia por colegio no se muestra.
   const isFork = !!initial?.parent_course_id
   const [saving, setSaving] = React.useState(false)
@@ -196,6 +200,18 @@ const CourseForm = ({ initial, onSave, onCancel }) => {
         <label style={lbl}>Nombre del curso *</label>
         <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Ej: Liderazgo Educativo" style={inp} />
       </div>
+      {!isFork && products.length > 0 && (
+        <div>
+          <label style={lbl}>🗂️ Producto</label>
+          <select value={form.productId} onChange={e => set('productId', e.target.value)} style={inp}>
+            <option value="">— Sin producto —</option>
+            {products.map(p => <option key={p.id} value={p.id}>{p.icon ? p.icon + ' ' : ''}{p.name}{p.is_active ? '' : ' (inactivo)'}</option>)}
+          </select>
+          <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+            Agrupa el curso en Admin, en la asignación de cursos y en el selector del estudiante. Las copias por colegio siguen al curso base.
+          </p>
+        </div>
+      )}
       <div>
         <label style={lbl}>Descripción</label>
         <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3}
@@ -255,6 +271,22 @@ const CourseForm = ({ initial, onSave, onCancel }) => {
               <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
                 Marcado: el estudiante no puede usar el curso hasta entrar a una clase en vivo con el código de su profesor.
                 Sin marcar: el curso se abre apenas tiene acceso (habilitado a mano). Aplica también a las copias por colegio.
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
+      {!isFork && (
+        <div>
+          <label style={lbl}>📋 Tipo de curso</label>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={form.prepost} onChange={e => set('prepost', e.target.checked)}
+              style={{ marginTop: 3, width: 16, height: 16, cursor: 'pointer' }} />
+            <span>
+              Prueba de entrada y salida por QR (Capacitación CEINFES)
+              <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
+                El curso no tiene ruta: el tutor proyecta un QR al empezar y otro al terminar la capacitación, y los asistentes
+                responden sin cuenta. Las preguntas se editan en el menú del curso → "Pruebas de entrada y salida".
               </span>
             </span>
           </label>
@@ -897,6 +929,204 @@ const ExpiryForm = ({ instName, initialExpiresAt, saving, onSave, onCancel }) =>
   )
 }
 
+// ── Capacitación CEINFES (0097): editar la prueba de entrada y la de salida ──
+// Son los dos módulos quiz del curso, marcados con challenge_data.phase. Un
+// grupo ya creado guarda su propia copia de las preguntas: editar aquí solo
+// afecta a los grupos nuevos.
+const PrePostTestsEditor = ({ course, onClose }) => {
+  const [mods, setMods] = React.useState(null)
+  const [editing, setEditing] = React.useState(null) // 'pre' | 'post'
+  const [err, setErr] = React.useState('')
+  const load = React.useCallback(async () => {
+    const { data, error } = await supabase.from('course_modules').select('*').eq('course_id', course.id).order('order')
+    if (error) { setErr(error.message); setMods([]); return }
+    const quizzes = (data || []).filter(m => m.challenge_type === 'quiz')
+    const byPhase = (ph, idx) => quizzes.find(m => m.challenge_data?.phase === ph)
+      || (!quizzes.some(m => ['pre', 'post'].includes(m.challenge_data?.phase)) ? quizzes[idx] : null) || null
+    setMods({ pre: byPhase('pre', 0), post: byPhase('post', 1) })
+  }, [course.id])
+  React.useEffect(() => { load() }, [load])
+
+  const save = async (phase, q) => {
+    setErr('')
+    const mod = mods[phase]
+    const challenge_data = { ...(mod?.challenge_data || {}), phase, passingScore: 0, questions: q.questions, passage: q.passage || null }
+    const row = { title: q.title, description: q.desc || null, challenge_data, updated_at: new Date().toISOString() }
+    const { error } = mod
+      ? await supabase.from('course_modules').update(row).eq('id', mod.id)
+      : await supabase.from('course_modules').insert({ ...row, course_id: course.id, type: 'challenge', challenge_type: 'quiz',
+          order: phase === 'pre' ? 1 : 2, is_enabled: true, xp: 0, content: [],
+          subtitle: phase === 'pre' ? 'Antes de la capacitación' : 'Después de la capacitación' })
+    if (error) { setErr(error.message); return }
+    setEditing(null)
+    load()
+  }
+
+  const Row = ({ phase, label }) => {
+    const m = mods?.[phase]
+    const n = m?.challenge_data?.questions?.length || 0
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border)' }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--dark)' }}>{label}</div>
+          <div style={{ fontSize: 12, color: n ? 'var(--muted)' : 'var(--error)' }}>{n ? `${n} pregunta${n !== 1 ? 's' : ''}` : 'Sin preguntas'}</div>
+        </div>
+        <Btn variant="secondary" size="sm" disabled={!mods} onClick={() => setEditing(phase)}>✏️ Editar</Btn>
+      </div>
+    )
+  }
+  const m = editing ? mods?.[editing] : null
+  return (
+    <>
+      <Modal open={!editing} onClose={onClose} title={`Pruebas — ${course.name}`} width={520}>
+        <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>
+          Los asistentes responden la de entrada al empezar la capacitación y la de salida al terminar. Los grupos que ya
+          existen conservan las preguntas con que se crearon; los cambios aplican a los grupos nuevos.
+        </p>
+        {mods === null ? <div style={{ color: 'var(--muted)' }}>Cargando…</div> : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Row phase="pre" label="Prueba de entrada" />
+            <Row phase="post" label="Prueba de salida" />
+          </div>
+        )}
+        {err && <div style={{ color: 'var(--error)', fontSize: 13, marginTop: 10 }}>⚠️ {err}</div>}
+      </Modal>
+      {editing && (
+        <React.Suspense fallback={null}>
+          <QuizCreatorModal open onClose={() => setEditing(null)} onSave={q => save(editing, q)}
+            initial={{ title: m?.title || (editing === 'pre' ? 'Prueba de entrada' : 'Prueba de salida'), desc: m?.description || '',
+              xp: 0, questions: m?.challenge_data?.questions || [], passage: m?.challenge_data?.passage || null }} />
+        </React.Suspense>
+      )}
+    </>
+  )
+}
+
+// ── Productos (0096): nivel por encima de los cursos ──────────
+const ProductHeading = ({ product, count }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8,
+    paddingBottom: 6, borderBottom: `2px solid ${product?.color || 'var(--border)'}` }}>
+    <span style={{ fontSize: 20 }}>{product?.icon || '📦'}</span>
+    <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--dark)' }}>{product?.name || 'Sin producto'}</span>
+    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{count} curso{count !== 1 ? 's' : ''}</span>
+    {product && !product.is_active && <Pill tone="warn">inactivo</Pill>}
+  </div>
+)
+
+const slugify = (str) => nrmKey(str).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+const ProductsManager = ({ courses }) => {
+  const products = useStore(s => s.products || [])
+  const [edit, setEdit] = React.useState(null) // fila en edición (con isNew si es nueva)
+  const [busy, setBusy] = React.useState(false)
+  const [err, setErr]   = React.useState('')
+  const inp = { padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--border)', fontFamily: 'var(--font)', fontSize: 13, outline: 'none', width: '100%', boxSizing: 'border-box', background: 'var(--white)' }
+  const lbl = { fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1, display: 'block', marginBottom: 4 }
+  const countOf = (id) => courses.filter(c => c.product_id === id).length
+
+  const startNew = () => setEdit({ isNew: true, id: '', name: '', description: '', icon: '📦', color: '#E8732C',
+    sort_order: products.reduce((m, p) => Math.max(m, p.sort_order || 0), 0) + 1, is_active: true })
+
+  const save = async () => {
+    const row = { ...edit, id: edit.isNew ? slugify(edit.id || edit.name) : edit.id }
+    if (!row.name.trim()) { setErr('Escribe el nombre del producto.'); return }
+    if (!row.id) { setErr('El identificador no puede quedar vacío.'); return }
+    if (edit.isNew && products.some(p => p.id === row.id)) { setErr(`Ya existe un producto con el identificador «${row.id}».`); return }
+    setBusy(true); setErr('')
+    const res = await saveProduct(row)
+    setBusy(false)
+    if (res?.error) setErr(res.error); else setEdit(null)
+  }
+
+  const remove = async (p) => {
+    const n = countOf(p.id)
+    if (!window.confirm(`¿Eliminar el producto «${p.name}»?${n ? ` Sus ${n} curso${n !== 1 ? 's' : ''} quedarán sin producto (no se borra ningún curso).` : ''}`)) return
+    setBusy(true); setErr('')
+    const res = await deleteProduct(p.id)
+    setBusy(false)
+    if (res?.error) setErr(res.error)
+  }
+
+  if (edit) return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ width: 70 }}>
+          <label style={lbl}>Ícono</label>
+          <input value={edit.icon || ''} onChange={e => setEdit({ ...edit, icon: e.target.value })} style={{ ...inp, textAlign: 'center', fontSize: 18 }} />
+        </div>
+        <div style={{ flex: 1 }}>
+          <label style={lbl}>Nombre *</label>
+          <input value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} placeholder="Ej: Semana de capacitación" style={inp} />
+        </div>
+      </div>
+      {edit.isNew && (
+        <div>
+          <label style={lbl}>Identificador</label>
+          <input value={edit.id} onChange={e => setEdit({ ...edit, id: e.target.value })} placeholder={slugify(edit.name) || 'se-genera-del-nombre'} style={inp} />
+          <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>No se puede cambiar después. Si lo dejas vacío, sale del nombre.</p>
+        </div>
+      )}
+      <div>
+        <label style={lbl}>Descripción</label>
+        <textarea value={edit.description || ''} onChange={e => setEdit({ ...edit, description: e.target.value })} rows={2} style={{ ...inp, resize: 'vertical' }} />
+      </div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div>
+          <label style={lbl}>Color</label>
+          <input type="color" value={edit.color || '#E8732C'} onChange={e => setEdit({ ...edit, color: e.target.value })}
+            style={{ width: 40, height: 36, borderRadius: 8, border: 'none', cursor: 'pointer', padding: 2 }} />
+        </div>
+        <div style={{ width: 90 }}>
+          <label style={lbl}>Orden</label>
+          <input type="number" value={edit.sort_order} onChange={e => setEdit({ ...edit, sort_order: e.target.value })} style={inp} />
+        </div>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer', paddingBottom: 8 }}>
+          <input type="checkbox" checked={edit.is_active !== false} onChange={e => setEdit({ ...edit, is_active: e.target.checked })} /> Activo
+        </label>
+      </div>
+      {err && <div style={{ fontSize: 13, color: 'var(--error)' }}>⚠️ {err}</div>}
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <Btn variant="secondary" onClick={() => { setEdit(null); setErr('') }}>Cancelar</Btn>
+        <Btn variant="gradient" disabled={busy} onClick={save}>{busy ? '⏳ Guardando…' : edit.isNew ? '✅ Crear producto' : '💾 Guardar'}</Btn>
+      </div>
+    </div>
+  )
+
+  return (
+    <div>
+      <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 14 }}>
+        Un producto agrupa cursos: Producto → cursos → módulos. El curso se asigna a su producto al crearlo o editarlo.
+        El producto no da acceso: cada estudiante sigue viendo solo los cursos que tiene habilitados.
+      </p>
+      {products.length === 0 && (
+        <div style={{ padding: '12px 14px', borderRadius: 10, background: '#FEF3C7', border: '1px solid #FDE68A', fontSize: 13, color: '#92400E', marginBottom: 12 }}>
+          No hay productos. Si aún no corriste la migración <strong>0096_productos.sql</strong> en el SQL Editor, córrela primero.
+        </div>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+        {products.map(p => (
+          <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 12,
+            border: '1px solid var(--border)', borderLeft: `5px solid ${p.color || 'var(--border)'}`, background: 'var(--white)' }}>
+            <span style={{ fontSize: 22 }}>{p.icon || '📦'}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--dark)' }}>
+                {p.name} {!p.is_active && <Pill tone="warn">inactivo</Pill>}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                {countOf(p.id)} curso{countOf(p.id) !== 1 ? 's' : ''}{p.description ? ` · ${p.description}` : ''}
+              </div>
+            </div>
+            <Btn variant="secondary" size="sm" disabled={busy} onClick={() => setEdit({ ...p })}>✏️</Btn>
+            <Btn variant="secondary" size="sm" disabled={busy} onClick={() => remove(p)}>🗑️</Btn>
+          </div>
+        ))}
+      </div>
+      {err && <div style={{ fontSize: 13, color: 'var(--error)', marginBottom: 10 }}>⚠️ {err}</div>}
+      <Btn variant="gradient" onClick={startNew}><PlusIc s={14} c="#fff" /> Nuevo producto</Btn>
+    </div>
+  )
+}
+
 // ── Página principal del gestor de cursos ────────────────────
 const AdminCourses = () => {
   const courses          = useStore(s => s.courses || [])
@@ -907,11 +1137,15 @@ const AdminCourses = () => {
   const institutionCourses = useStore(s => s.institutionCourses || [])
   const isMobile         = useMobile()
 
+  const products         = useStore(s => s.products || [])
   const [showCreate, setShowCreate]   = React.useState(false)
+  const [showProducts, setShowProducts] = React.useState(false)
   const [search, setSearch]           = React.useState('')
+  const [productFilter, setProductFilter] = React.useState('all') // 'all' | <productId> | 'none'
   const [editCourse, setEditCourse]   = React.useState(null)
   const [modsCourse, setModsCourse]   = React.useState(null)
   const [rosterCourse, setRosterCourse] = React.useState(null)
+  const [prepostCourse, setPrepostCourse] = React.useState(null)
   const [previewCourse, setPreviewCourse] = React.useState(null)
   const [deleteConfirm, setDeleteConfirm] = React.useState(null)
   const [togglingId, setTogglingId]   = React.useState(null)
@@ -946,13 +1180,14 @@ const AdminCourses = () => {
   }
 
   const handleCreate = async (form) => {
-    await createCourse({ name: form.name, description: form.description, color: form.color, coverImage: form.coverImage, areaId: form.areaId || null, theme: form.theme || null, requiresLive: form.requiresLive })
+    await createCourse({ name: form.name, description: form.description, color: form.color, coverImage: form.coverImage, areaId: form.areaId || null, theme: form.theme || null, requiresLive: form.requiresLive, productId: form.productId || null, prepost: form.prepost })
     setShowCreate(false)
   }
 
   const handleUpdate = async (form) => {
     await updateCourse(editCourse.id, { name: form.name, description: form.description, color: form.color, cover_image: form.coverImage, area_id: form.areaId || null, theme: form.theme || null,
-      ...(editCourse.parent_course_id ? {} : { requires_live_to_start: form.requiresLive }) })
+      ...(editCourse.parent_course_id ? {} : { requires_live_to_start: form.requiresLive, product_id: form.productId || null,
+        assessment_mode: form.prepost ? 'prepost' : null }) })
     setEditCourse(null)
   }
 
@@ -1014,7 +1249,10 @@ const AdminCourses = () => {
             <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--dark)', marginBottom: 4 }}>📚 Gestor de Cursos</h2>
             <p style={{ fontSize: 13, color: 'var(--muted)' }}>Crea y administra rutas de formación. Habilítalas por institución o por colegio desde Gestión de Colegios.</p>
           </div>
-          <Btn variant="gradient" onClick={() => setShowCreate(true)}><PlusIc s={15} c="#fff" /> Nuevo curso</Btn>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Btn variant="secondary" onClick={() => setShowProducts(true)}>🗂️ Productos</Btn>
+            <Btn variant="gradient" onClick={() => setShowCreate(true)}><PlusIc s={15} c="#fff" /> Nuevo curso</Btn>
+          </div>
         </div>
 
         <StatsRow stats={[
@@ -1026,8 +1264,22 @@ const AdminCourses = () => {
         {defaultCourses.length > 0 && (
           <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
             <SearchInput value={search} onChange={setSearch} placeholder="Buscar curso..." />
+            {products.length > 0 && (
+              <select value={productFilter} onChange={e => setProductFilter(e.target.value)}
+                style={{ padding: '8px 12px', borderRadius: 10, border: '1.5px solid var(--border)', fontFamily: 'var(--font)', fontSize: 13, background: 'var(--white)', color: 'var(--dark)' }}>
+                <option value="all">Todos los productos</option>
+                {products.map(p => <option key={p.id} value={p.id}>{p.icon ? p.icon + ' ' : ''}{p.name}</option>)}
+                <option value="none">Sin producto</option>
+              </select>
+            )}
           </div>
         )}
+
+        {prepostCourse && <PrePostTestsEditor course={prepostCourse} onClose={() => setPrepostCourse(null)} />}
+
+        <Modal open={showProducts} onClose={() => setShowProducts(false)} title="Productos" width={620}>
+          {showProducts && <ProductsManager courses={defaultCourses} />}
+        </Modal>
 
         {/* Modal crear */}
         <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Nuevo curso" width={540}>
@@ -1092,7 +1344,15 @@ const AdminCourses = () => {
           </EmptyState>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {defaultCourses.filter(c => !search.trim() || c.name.toLowerCase().includes(search.trim().toLowerCase())).map(course => (
+            {groupCoursesByProduct(
+              defaultCourses.filter(c => (!search.trim() || c.name.toLowerCase().includes(search.trim().toLowerCase()))
+                && (productFilter === 'all'
+                  || (productFilter === 'none' ? !products.some(p => p.id === c.product_id) : c.product_id === productFilter))),
+              products, courses,
+            ).map(group => (
+              <React.Fragment key={group.product?.id || 'none'}>
+                {products.length > 0 && <ProductHeading product={group.product} count={group.courses.length} />}
+                {group.courses.map(course => (
               <div key={course.id} style={{ borderRadius: 16, background: 'var(--white)', border: '1px solid var(--border)', overflow: 'hidden' }}>
                 {/* Header del curso */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 20px',
@@ -1118,7 +1378,9 @@ const AdminCourses = () => {
                         color: course.is_active ? 'var(--success)' : 'var(--error)' }}>
                       {course.is_active ? '✅ Activo' : '❌ Inactivo'}
                     </button>
-                    <Btn variant="secondary" size="sm" onClick={() => setModsCourse(course)}>📋 Módulos</Btn>
+                    {course.assessment_mode === 'prepost'
+                      ? <Btn variant="secondary" size="sm" onClick={() => setPrepostCourse(course)}>📝 Pruebas</Btn>
+                      : <Btn variant="secondary" size="sm" onClick={() => setModsCourse(course)}>📋 Módulos</Btn>}
                     <RowMenu items={[
                       { icon: '👁', label: 'Vista previa del mapa', onClick: () => setPreviewCourse(course) },
                       { icon: '✏️', label: 'Editar curso', onClick: () => setEditCourse(course) },
@@ -1179,6 +1441,8 @@ const AdminCourses = () => {
                   </div>
                 </div>
               </div>
+                ))}
+              </React.Fragment>
             ))}
           </div>
         )}
