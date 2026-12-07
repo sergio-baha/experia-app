@@ -128,5 +128,15 @@ await db.exec(`update public.prepost_sessions set closed_at = now() where id = '
 esperar('grupo cerrado no recibe', (await submit('post', 'Tarde', 'tarde@x.co', [1, 1, 1, 1, 1])).status, 'closed');
 esperar('código inexistente', (await submit('pre', 'X Y Z', 'x@x.co', [1], 'ZZZZZZ')).status, 'not_found');
 
-console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo OK');
+console.log('\n=== BORRAR GRUPO ===');
+await como(B, async () => {
+  esperar('B NO borra el grupo de A', (await db.query(`delete from public.prepost_sessions where id = '${ses.id}' returning id`)).rows.length, 0);
+});
+await como(A, async () => {
+  esperar('A borra su grupo', (await db.query(`delete from public.prepost_sessions where id = '${ses.id}' returning id`)).rows.length, 1);
+  esperar('se van los asistentes', (await db.query(`select id from public.prepost_participants where session_id = '${ses.id}'`)).rows.length, 0);
+  esperar('se van las respuestas', (await db.query(`select id from public.prepost_responses where session_id = '${ses.id}'`)).rows.length, 0);
+});
+
+console.log(fallos ?`\n${fallos} FALLO(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

@@ -4,7 +4,7 @@ import { useStore, canHostPrepostCourse } from '../store/store.jsx'
 import { Btn, Modal, useMobile, LogoImg } from '../components/ui.jsx'
 import PrePostReport from '../components/PrePostReport.jsx'
 import {
-  createSession, listSessions, loadSessionData, updateSession, deleteParticipant,
+  createSession, listSessions, loadSessionData, updateSession, deleteParticipant, deleteSession,
   buildGroupReports, groupSummary, questionStats, prepostUrl, qrSrc, PHASES,
 } from '../lib/prepost.js'
 
@@ -198,7 +198,7 @@ const GroupPrint = ({ session, courseName, tutorName, reports, summary }) => {
     <div style={{ marginTop: 16, breakInside: 'avoid' }}>
       <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>{title}</div>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th style={th}>Pregunta</th><th style={{ ...th, textAlign: 'right' }}>Aciertos</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i}><td style={td}>{i + 1}. {r.question}</td><td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{r.ok}/{r.total} · {r.pct}%</td></tr>)}</tbody>
+        <tbody>{rows.map((r, i) => <tr key={i}><td style={{ ...td, whiteSpace: 'pre-line' }}>{i + 1}. {r.question}</td><td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{r.ok}/{r.total} · {r.pct}%</td></tr>)}</tbody>
       </table>
     </div>
   )
@@ -295,6 +295,16 @@ const SessionDetail = ({ sessionId, onBack }) => {
     try { await updateSession(session.id, { closed_at: new Date().toISOString(), pre_open: false, post_open: false }); await reload() } catch {}
     setBusy(false)
   }
+  const removeGroup = async () => {
+    const n = reports.length
+    const msg = `¿Borrar el grupo «${session.title}»?\n\n` + (n
+      ? `Se borrarán también ${n} asistente${n !== 1 ? 's' : ''} y sus respuestas. Si necesitas el informe, descarga antes el PDF.`
+      : 'No tiene asistentes.') + '\n\nEsta acción no se puede deshacer.'
+    if (!window.confirm(msg)) return
+    setBusy(true)
+    try { await deleteSession(session.id); onBack() }
+    catch (e) { setErr(e?.message || 'No se pudo borrar el grupo.'); setBusy(false) }
+  }
   const removePart = async (r) => {
     if (!window.confirm(`¿Quitar a ${r.nombre} (${r.correo}) y sus respuestas? Úsalo para pruebas o registros duplicados.`)) return
     try { await deleteParticipant(r.participantId); await reload() } catch { setErr('No se pudo quitar.') }
@@ -317,6 +327,7 @@ const SessionDetail = ({ sessionId, onBack }) => {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Btn variant="gradient" disabled={!reports.length} onClick={printPdf}>📄 Informe PDF</Btn>
             {!session.closed_at && <Btn variant="secondary" disabled={busy} onClick={closeGroup}>Cerrar grupo</Btn>}
+            <Btn variant="danger" disabled={busy} onClick={removeGroup}>🗑️ Borrar grupo</Btn>
           </div>
         </div>
         {err && <div style={{ color: 'var(--error)', fontSize: 13, marginBottom: 12 }}>⚠️ {err}</div>}

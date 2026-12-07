@@ -50,7 +50,7 @@ const PhaseDetail = ({ label, ph, compact, self }) => {
         {ph.detail.map((d, i) => (
           <div key={d.id || i} style={{ padding: compact ? '7px 10px' : '10px 12px', borderRadius: 8, breakInside: 'avoid',
             borderLeft: `4px solid ${d.ok ? C.ok : C.bad}`, background: d.ok ? C.okBg : C.badBg }}>
-            <div style={{ fontSize: compact ? 12 : 14, fontWeight: 700, color: C.ink, lineHeight: 1.4 }}>{i + 1}. {d.question}</div>
+            <div style={{ fontSize: compact ? 12 : 14, fontWeight: 700, color: C.ink, lineHeight: 1.4, whiteSpace: 'pre-line' }}>{i + 1}. {d.question}</div>
             <div style={{ fontSize: compact ? 11 : 13, color: C.sub, marginTop: 3, lineHeight: 1.4 }}>
               {d.ok ? '✅' : '❌'} {d.chosen === null ? 'Sin responder' : <>{self ? 'Respondiste' : 'Respondió'} <b>{LETTERS[d.chosen]}</b>. {d.options[d.chosen]}</>}
             </div>

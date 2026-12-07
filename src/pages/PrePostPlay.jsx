@@ -233,7 +233,7 @@ const PrePostPlay = () => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {test.questions.map((q, i) => (
           <Card key={q.id || i} style={{ padding: 18 }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--dark)', lineHeight: 1.5, marginBottom: 12 }}>{i + 1}. {q.question}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--dark)', lineHeight: 1.5, marginBottom: 12, whiteSpace: 'pre-line' }}>{i + 1}. {q.question}</div>
             {q.image && <img src={q.image} alt="" style={{ maxWidth: '100%', borderRadius: 10, marginBottom: 12 }} />}
             <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {(q.options || []).map((opt, j) => {

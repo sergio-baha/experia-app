@@ -132,6 +132,13 @@ export const updateSession = async (sessionId, fields) => {
   const { error } = await supabase.from('prepost_sessions').update(fields).eq('id', sessionId)
   if (error) throw error
 }
+// Borra el grupo con sus asistentes y respuestas (on delete cascade). RLS: el
+// tutor dueño o un admin.
+export const deleteSession = async (sessionId) => {
+  const { data, error } = await supabase.from('prepost_sessions').delete().eq('id', sessionId).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('No tienes permiso para borrar este grupo')
+}
 export const deleteParticipant = async (participantId) => {
   const { error } = await supabase.from('prepost_participants').delete().eq('id', participantId)
   if (error) throw error
