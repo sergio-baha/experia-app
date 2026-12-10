@@ -1,7 +1,7 @@
 -- 0098 · Capacitación CEINFES: dos cursos de MAPA (dic 2026)
 --
 --   · Capacitación MAPA — Ejecutivos comerciales (15 preguntas)
---       Word «Evaluación Ejecutivos Comerciales MAPA 1.docx» (versión corta).
+--       Word «Evaluación Ejecutivos Comerciales MAPAV2.docx» (versión corta, opciones correctas abreviadas).
 --   · Capacitación MAPA — Consultores (14 preguntas + 2 casos integradores)
 --       Word «Evaluación de Capacitación de MAPA Consultores.docx».
 --
@@ -76,7 +76,7 @@ declare cid uuid; qs jsonb := $json$[
   "options": [
    "MAPA garantiza un incremento mínimo de 10 puntos en las Pruebas Saber.",
    "MAPA reemplaza las estrategias pedagógicas de la institución.",
-   "MAPA ayuda a identificar, priorizar y gestionar condiciones académicas y organizacionales que pueden contribuir al fortalecimiento de los aprendizajes y al mejoramiento institucional, pero no garantiza resultados específicos en las pruebas.",
+   "MAPA Fortalece la gestión institucional mediante evidencia, decisiones y seguimiento.",
    "MAPA evalúa directamente a los estudiantes y corrige sus dificultades."
   ],
   "correct": 2
@@ -86,7 +86,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "Si un rector menciona que existen muchos datos, pero pocas decisiones, el comercial debería:",
   "options": [
    "Hablar inmediatamente de precios.",
-   "Profundizar en cómo actualmente analizan la información y toman decisiones.",
+   "Indagar cómo analizan actualmente la información y toman decisiones.",
    "Remitir el caso a soporte.",
    "Ofrecer únicamente capacitación."
   ],
@@ -97,7 +97,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "¿Cuál es el principal beneficiario institucional de MAPA?",
   "options": [
    "Un único actor institucional.",
-   "Todo el sistema de gestión académica de la institución.",
+   "La institución y sus procesos de gestión académica.",
    "Exclusivamente los estudiantes.",
    "Exclusivamente los docentes."
   ],
@@ -108,7 +108,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "¿Cuál de las siguientes afirmaciones describe correctamente el alcance de MAPA?",
   "options": [
    "Garantiza el mejoramiento de los resultados académicos mediante la implementación de una metodología estandarizada.",
-   "Permite identificar, priorizar y gestionar oportunidades de mejora institucional mediante el análisis de evidencias, la toma de decisiones informadas y el seguimiento de acciones estratégicas.",
+   "Fortalecer la gestión institucional mediante evidencia, decisiones y seguimiento.",
    "Sustituye los procesos de planeación, seguimiento y evaluación desarrollados por la institución.",
    "Centraliza la gestión académica para que las decisiones dependan exclusivamente de herramientas tecnológicas."
   ],
@@ -120,7 +120,7 @@ declare cid uuid; qs jsonb := $json$[
   "options": [
    "MAPA fortalece los procesos institucionales necesarios para comprender, decidir, actuar y realizar seguimiento al mejoramiento académico.",
    "MAPA ayuda a convertir información y evidencias en acciones priorizadas y mecanismos de seguimiento.",
-   "MAPA garantiza el incremento de los resultados académicos y el mejoramiento de las pruebas externas independientemente de las condiciones de implementación de la institución.",
+   "MAPA garantiza mejoras académicas independientemente de su implementación.",
    "MAPA acompaña a la institución en la identificación de oportunidades de mejora y en el fortalecimiento de capacidades para gestionar el cambio."
   ],
   "correct": 2
@@ -130,7 +130,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "El principal diferenciador de MAPA frente a soluciones centradas que se enfocan únicamente en la generación y análisis de datos:",
   "options": [
    "Producir una mayor cantidad de reportes e indicadores institucionales.",
-   "Transformar la información disponible en decisiones, acciones de mejora, seguimiento y aprendizaje institucional, articulando los niveles estratégico, táctico y operativo.",
+   "Transformar información en decisiones, acciones y seguimiento articulado.",
    "Automatizar completamente los procesos de gestión académica y la toma de decisiones.",
    "Centralizar la información institucional para reducir la participación de los equipos académicos."
   ],
@@ -141,7 +141,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "¿Cuál de los siguientes resultados refleja de manera más precisa el propósito que MAPA busca fortalecer en las instituciones educativas?",
   "options": [
    "Incrementar los mecanismos de control administrativo y supervisión de actividades institucionales.",
-   "Desarrollar una cultura institucional de análisis, toma de decisiones, implementación, seguimiento y mejoramiento continuo sustentada en evidencias.",
+   "Fortalecer una cultura de mejora continua basada en evidencia.",
    "Automatizar integralmente los procesos académicos y la gestión institucional mediante herramientas tecnológicas.",
    "Concentrar los esfuerzos institucionales en la evaluación periódica del desempeño docente."
   ],
@@ -152,7 +152,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "Durante una reunión con un rector, ¿cuál de las siguientes preguntas refleja mejor un enfoque comercial consultivo alineado con MAPA?",
   "options": [
    "¿Cuál es el presupuesto disponible para el próximo año académico?",
-   "¿Qué desafíos enfrenta actualmente la institución para convertir la información académica y los resultados de evaluación en decisiones y acciones de mejora sostenibles?",
+   "¿Qué dificultades encuentran para convertir los resultados en acciones de mejora?",
    "¿Cuántos equipos tecnológicos están disponibles para los docentes?",
    "¿Qué porcentaje de docentes cuenta con estudios de posgrado?"
   ],
@@ -163,7 +163,7 @@ declare cid uuid; qs jsonb := $json$[
   "question": "Durante una reunión, un rector comenta que cada área académica desarrolla iniciativas de mejoramiento de manera independiente, con poca coordinación entre directivos, coordinadores y docentes. ¿Qué situación institucional asociada a la propuesta de valor de MAPA podría estar evidenciándose?",
   "options": [
    "Limitaciones en la disponibilidad de información para apoyar la toma de decisiones.",
-   "Desarticulación entre los niveles estratégico, táctico y operativo, lo que dificulta la continuidad y alineación de acuerdos, acciones y objetivos institucionales.",
+   "Desarticulación entre los niveles estratégico, táctico y operativo.",
    "Insuficiencia de infraestructura física para desarrollar los procesos académicos.",
    "Dificultades relacionadas con la asistencia y permanencia de los estudiantes."
   ],
@@ -175,7 +175,7 @@ declare cid uuid; qs jsonb := $json$[
   "options": [
    "\"MAPA es una solución que permite recopilar información institucional, generar diagnósticos y construir informes para identificar oportunidades de mejora en distintas áreas de la gestión académica.\"",
    "\"MAPA es una metodología que ayuda a las instituciones a comprender mejor sus resultados académicos, realizar seguimiento a sus procesos y fortalecer las prácticas de evaluación y planeación institucional.\"",
-   "\"MAPA es un modelo de acompañamiento que ayuda a las instituciones a transformar información dispersa en decisiones priorizadas, acciones de mejora verificables y mecanismos de seguimiento. A través de la articulación de los niveles estratégico, táctico y operativo, fortalece la capacidad institucional para comprender su realidad, orientar recursos hacia las prioridades de aprendizaje y consolidar una cultura de mejoramiento continuo basada en evidencias.\"",
+   "\"MAPA ayuda a transformar información en decisiones, acciones y seguimiento para el mejoramiento institucional.\"",
    "\"MAPA integra herramientas de análisis, indicadores y procesos de seguimiento que permiten automatizar la gestión académica y mejorar los resultados institucionales mediante una metodología estructurada.\""
   ],
   "correct": 2
