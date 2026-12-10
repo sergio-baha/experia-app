@@ -1278,7 +1278,7 @@ VITE_SUPABASE_ANON_KEY=eyJ...
    - Aplicada `0096` (dic 2026: productos — tabla `products` + `courses.product_id` + clasificación inicial). Probada con `scripts/test-migraciones/run-productos-0096.mjs`.
    - Aplicada `0097` (dic 2026: Capacitación CEINFES, prueba de entrada y salida por QR, §19).
    - Aplicada `0099` (dic 2026: cursos «Capacitación TRAZA 360° — Comercial» y «— Consultoría», 7 + 7 cada uno; a diferencia de MAPA, entrada y salida son pruebas DISTINTAS; claves del anexo del facilitador). Probada con `scripts/test-migraciones/run-traza-0099.mjs`.
-   - **Pendiente** `0100` (dic 2026: curso «Capacitación Simulacros EB y DB — Ejecutivos comerciales», 11 + 11, entrada y salida distintas; claves de la tabla del facilitador). Probada con `scripts/test-migraciones/run-simulacros-0100.mjs`.
+   - Aplicada `0100` (dic 2026: curso «Capacitación Simulacros EB y DB — Ejecutivos comerciales», 11 + 11, entrada y salida distintas; claves de la tabla del facilitador). Probada con `scripts/test-migraciones/run-simulacros-0100.mjs`.
    - Aplicada `0098` (dic 2026: cursos «Capacitación MAPA — Ejecutivos comerciales» (15) y «— Consultores» (16), misma evaluación como entrada y salida). Las claves de Consultores son PROPUESTAS, ver el encabezado de la migración. Probada con `scripts/test-migraciones/run-mapa-0098.mjs`.
    - **Pendiente** `0095` (dic 2026: quita la portada del libro en «El rastro de tu sangre en la nieve» —lc-001 a lc-003— de las rondas guardadas y de las clases abiertas). Probada con `scripts/test-migraciones/run-portada-0095.mjs`.
    - Aplicada `0082` (biblioteca de versiones de ruta: `courses.version_note`, `courses.is_template` + RLS de plantillas, §16). Probada con `scripts/test-migraciones/run-versiones-ruta.mjs`.
