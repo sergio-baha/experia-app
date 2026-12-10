@@ -383,7 +383,7 @@ begin
  {
   "question": "¿Cuáles son los cinco niveles de desarrollo de las habilidades socioemocionales para el producto Uppie HSE?",
   "options": [
-   "Descriptivo, analítico, resolutivo, autónomo y estratégico.",
+   "Receptivo, analítico, resolutivo, autónomo y estratégico.",
    "Conocer, comprender, aplicar, analizar y evaluar.",
    "Descriptivo, comprender, aplicar, autónomo y evaluar.",
    "Conocer, analizar, resolver, evaluar, describir."
