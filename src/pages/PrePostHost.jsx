@@ -4,7 +4,7 @@ import { useStore, canHostPrepostCourse } from '../store/store.jsx'
 import { Btn, Modal, useMobile, LogoImg } from '../components/ui.jsx'
 import PrePostReport from '../components/PrePostReport.jsx'
 import {
-  createSession, listSessions, loadSessionData, updateSession, deleteParticipant, deleteSession,
+  createSession, listSessions, listTutorNames, loadSessionData, updateSession, deleteParticipant, deleteSession,
   buildGroupReports, groupSummary, questionStats, prepostUrl, qrSrc, PHASES,
 } from '../lib/prepost.js'
 
@@ -15,6 +15,8 @@ import {
 // informe en PDF con el avance de cada asistente. Cada asistente descarga el
 // suyo al terminar la prueba de salida; no se envía nada por correo. Los asistentes no tienen
 // cuenta (PrePostPlay.jsx).
+// Una supervisora (prepost_supervisors, 0102) ve también los grupos de los
+// tutores que supervisa, en solo lectura: avance, detalle e informe PDF.
 // =============================================
 
 const PRINT_CSS = `
@@ -44,7 +46,9 @@ const usePrepostCourses = () => {
 const SessionList = ({ onOpen }) => {
   const courses = usePrepostCourses()
   const allCourses = useStore(s => s.courses || [])
+  const user = useStore(s => s.user)
   const [sessions, setSessions] = React.useState(null)
+  const [tutors, setTutors] = React.useState({})
   const [err, setErr] = React.useState('')
   const [showNew, setShowNew] = React.useState(false)
   const [courseId, setCourseId] = React.useState('')
@@ -56,6 +60,7 @@ const SessionList = ({ onOpen }) => {
       setSessions([])
       setErr(/prepost_sessions/.test(e?.message || '') ? 'Falta aplicar la migración 0097 en Supabase.' : 'No se pudieron cargar los grupos.')
     })
+    listTutorNames().then(setTutors)
   }, [])
   React.useEffect(() => { if (!courseId && courses.length) setCourseId(courses[0].id) }, [courses, courseId])
 
@@ -119,7 +124,10 @@ const SessionList = ({ onOpen }) => {
                 style={{ ...card, display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left', cursor: 'pointer', fontFamily: 'var(--font)', width: '100%' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--dark)' }}>{s.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{courseName(s.course_id)} · {fmtDate(s.created_at)}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    {courseName(s.course_id)} · {fmtDate(s.created_at)}
+                    {s.tutor_id !== user?.id && <> · <b style={{ color: 'var(--dark)' }}>Grupo de {tutors[s.tutor_id] || 'otro tutor'}</b></>}
+                  </div>
                 </div>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 20,
                   background: s.closed_at ? 'var(--bg-alt)' : '#DBEAFE', color: s.closed_at ? 'var(--muted)' : '#1D4ED8' }}>
@@ -135,7 +143,7 @@ const SessionList = ({ onOpen }) => {
 }
 
 // ── QR de una prueba ──
-const QrCard = ({ session, phase, onToggle, busy, onProject }) => {
+const QrCard = ({ session, phase, onToggle, busy, onProject, readOnly }) => {
   const open = phase === 'pre' ? session.pre_open : session.post_open
   const closed = !!session.closed_at
   const url = prepostUrl(session.code, phase)
@@ -155,7 +163,7 @@ const QrCard = ({ session, phase, onToggle, busy, onProject }) => {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
             <Btn variant="gradient" size="sm" onClick={() => onProject(phase)}>⛶ Proyectar</Btn>
             <Btn variant="secondary" size="sm" onClick={copy}>{copied ? '✓ Copiado' : '🔗 Copiar enlace'}</Btn>
-            <Btn variant="secondary" size="sm" disabled={busy} onClick={() => onToggle(phase, false)}>Cerrar prueba</Btn>
+            {!readOnly && <Btn variant="secondary" size="sm" disabled={busy} onClick={() => onToggle(phase, false)}>Cerrar prueba</Btn>}
           </div>
         </>
       ) : !closed && (
@@ -163,9 +171,9 @@ const QrCard = ({ session, phase, onToggle, busy, onProject }) => {
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, maxWidth: 240 }}>
             {phase === 'post' ? 'Ábrela al terminar la capacitación. Antes, nadie puede responderla.' : 'Nadie puede responderla ahora.'}
           </p>
-          <Btn variant="gradient" disabled={busy} onClick={() => onToggle(phase, true)}>
+          {!readOnly && <Btn variant="gradient" disabled={busy} onClick={() => onToggle(phase, true)}>
             {phase === 'post' ? '🔓 Abrir prueba de salida' : '🔓 Abrir prueba de entrada'}
-          </Btn>
+          </Btn>}
         </div>
       )}
     </div>
@@ -262,6 +270,8 @@ const SessionDetail = ({ sessionId, onBack }) => {
   const [project, setProject] = React.useState(null)
   const [printing, setPrinting] = React.useState(false)
   const [viewing, setViewing] = React.useState(null)
+  const [tutors, setTutors] = React.useState({})
+  React.useEffect(() => { listTutorNames().then(setTutors) }, [])
 
   const reload = React.useCallback(async () => {
     try { setData(await loadSessionData(sessionId)); setErr('') }
@@ -281,7 +291,9 @@ const SessionDetail = ({ sessionId, onBack }) => {
   const courseName = allCourses.find(c => c.id === session.course_id)?.name || 'Curso'
   const reports = buildGroupReports({ ...session, course_name: courseName }, data.participants, data.responses)
   const summary = groupSummary(reports)
-  const tutorName = user?.id === session.tutor_id ? user?.name : 'CEINFES'
+  const tutorName = user?.id === session.tutor_id ? user?.name : (tutors[session.tutor_id] || 'CEINFES')
+  // Solo el tutor dueño y el admin manejan el grupo; la supervisora solo lo ve.
+  const canManage = user?.role === 'admin' || user?.id === session.tutor_id
 
   const toggle = async (phase, open) => {
     setBusy(true)
@@ -318,7 +330,7 @@ const SessionDetail = ({ sessionId, onBack }) => {
     <div>
       <style>{PRINT_CSS}</style>
       <div className="no-print">
-        <button onClick={onBack} style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontFamily: 'var(--font)', fontSize: 13, padding: 0, marginBottom: 10 }}>← Mis grupos</button>
+        <button onClick={onBack} style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontFamily: 'var(--font)', fontSize: 13, padding: 0, marginBottom: 10 }}>← Grupos</button>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
           <div>
             <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--dark)', marginBottom: 2 }}>{session.title}</h2>
@@ -326,15 +338,20 @@ const SessionDetail = ({ sessionId, onBack }) => {
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Btn variant="gradient" disabled={!reports.length} onClick={printPdf}>📄 Informe PDF</Btn>
-            {!session.closed_at && <Btn variant="secondary" disabled={busy} onClick={closeGroup}>Cerrar grupo</Btn>}
-            <Btn variant="danger" disabled={busy} onClick={removeGroup}>🗑️ Borrar grupo</Btn>
+            {canManage && !session.closed_at && <Btn variant="secondary" disabled={busy} onClick={closeGroup}>Cerrar grupo</Btn>}
+            {canManage && <Btn variant="danger" disabled={busy} onClick={removeGroup}>🗑️ Borrar grupo</Btn>}
           </div>
         </div>
         {err && <div style={{ color: 'var(--error)', fontSize: 13, marginBottom: 12 }}>⚠️ {err}</div>}
+        {!canManage && (
+          <div style={{ ...card, background: '#EFF6FF', borderColor: '#BFDBFE', color: '#1E40AF', fontSize: 13, marginBottom: 14 }}>
+            👁 Grupo de {tutorName}: puedes ver el avance y descargar el informe. Abrir o cerrar las pruebas lo hace su tutor.
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 16 }}>
-          <QrCard session={session} phase="pre" onToggle={toggle} busy={busy} onProject={setProject} />
-          <QrCard session={session} phase="post" onToggle={toggle} busy={busy} onProject={setProject} />
+          <QrCard session={session} phase="pre" onToggle={toggle} busy={busy} onProject={setProject} readOnly={!canManage} />
+          <QrCard session={session} phase="post" onToggle={toggle} busy={busy} onProject={setProject} readOnly={!canManage} />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(5,1fr)', gap: 10, marginBottom: 16 }}>
@@ -362,7 +379,7 @@ const SessionDetail = ({ sessionId, onBack }) => {
                     {r.delta === null ? '—' : `${r.delta > 0 ? '+' : ''}${r.delta}`}</td>
                   <td style={{ ...td, whiteSpace: 'nowrap', textAlign: 'right' }}>
                     <button onClick={() => setViewing(r)} title="Ver detalle" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>👁</button>
-                    <button onClick={() => removePart(r)} title="Quitar" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>🗑️</button>
+                    {canManage && <button onClick={() => removePart(r)} title="Quitar" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>🗑️</button>}
                   </td>
                 </tr>
               ))}

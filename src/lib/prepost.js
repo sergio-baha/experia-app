@@ -119,6 +119,13 @@ export const listSessions = async () => {
   if (error) throw error
   return data || []
 }
+// Nombres de los tutores cuyos grupos ve esta persona sin ser suyos (supervisora, 0102).
+// Sin la migración devuelve {} y el panel sigue como antes.
+export const listTutorNames = async () => {
+  const { data, error } = await supabase.rpc('prepost_tutor_names')
+  if (error) return {}
+  return Object.fromEntries((data || []).map(r => [r.tutor_id, r.name]))
+}
 export const loadSessionData = async (sessionId) => {
   const [s, p, r] = await Promise.all([
     supabase.from('prepost_sessions').select('*').eq('id', sessionId).single(),
