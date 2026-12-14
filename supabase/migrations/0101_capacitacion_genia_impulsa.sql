@@ -312,7 +312,7 @@ declare cid uuid;
   "id": "genia-ke-05",
   "question": "¿Qué contiene cada sesión del Plan Personal de Reforzamiento?",
   "options": [
-   "Archivo, interactivo y evaluación",
+   "Archivo, contenido interactivo y evaluación",
    "Video, foro y encuesta final",
    "Guía impresa y taller grupal",
    "Evaluación y certificado final"
@@ -428,7 +428,7 @@ $json$::jsonb;
   "options": [
    "Video, foro y encuesta final",
    "Guía impresa y taller grupal",
-   "Archivo, interactivo y evaluación",
+   "Archivo, contenido interactivo y evaluación",
    "Evaluación y certificado final"
   ],
   "correct": 2
