@@ -614,8 +614,10 @@ const RichText = ({ children, as = 'span', style, ...rest }) => {
 const TABLE_PROTECT = /\{\{#[0-9a-fA-F]{3,8}\|[\s\S]*?\}\}|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|!\[[^\]\n]*\]\([^)\s]*\)/g;
 const tableCells = (line) => {
   const saved = [];
+  // \u0000 es un marcador que no aparece en texto real; la regex lo busca a propósito.
   const masked = line.replace(TABLE_PROTECT, s => { saved.push(s); return `\u0000${saved.length - 1}\u0000`; });
   if (!masked.includes('|')) return null;
+  // eslint-disable-next-line no-control-regex
   const cells = masked.split(/\s*\|\s*/).map(c => c.replace(/\u0000(\d+)\u0000/g, (_, i) => saved[+i]).trim());
   return cells.length >= 2 ? cells : null;
 };

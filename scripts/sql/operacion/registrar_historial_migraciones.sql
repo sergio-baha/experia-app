@@ -1,0 +1,128 @@
+-- Registra en la base las migraciones que YA están aplicadas, en la tabla que usa la
+-- herramienta de línea de comandos de Supabase (supabase_migrations.schema_migrations).
+-- Hasta ahora las migraciones se corrían a mano y la base no llevaba ese registro, así
+-- que `npx supabase db push` intentaría correrlas TODAS otra vez. Con este registro solo
+-- corre las que faltan.
+--
+-- NO aplica ninguna migración ni toca datos de la plataforma: solo escribe en la tabla de
+-- registro. Idempotente.
+--
+-- Se dejan SIN registrar las que hoy no están aplicadas (comprobado en la base el
+-- 16/12/2026): 0058 (bucket corpus-normativo), 0059 (regla de conteos de
+-- clone_effectiveness) y 0095 (portada de lc-001..003). `db push` las mostraría como
+-- pendientes. Correr DESPUÉS de 0108.
+
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (version text not null primary key);
+alter table supabase_migrations.schema_migrations add column if not exists statements text[];
+alter table supabase_migrations.schema_migrations add column if not exists name text;
+
+insert into supabase_migrations.schema_migrations (version, name) values
+  ('0001', 'init'),
+  ('0002', 'features'),
+  ('0003', 'cohort_institution'),
+  ('0004', 'cohort_drop_area'),
+  ('0005', 'instructor_institutions_routes'),
+  ('0006', 'route_per_institution'),
+  ('0007', 'multi_course'),
+  ('0008', 'seed_dce_modules'),
+  ('0009', 'forum_onboarding'),
+  ('0010', 'certificates'),
+  ('0011', 'course_modules_area'),
+  ('0012', 'course_theme'),
+  ('0013', 'seed_lenguaje_modules'),
+  ('0014', 'seed_matematicas_course'),
+  ('0015', 'seed_ciencias_course'),
+  ('0016', 'seed_sociales_course'),
+  ('0017', 'active_users_institutions'),
+  ('0018', 'user_course_access'),
+  ('0019', 'admin_manage_course_progress'),
+  ('0020', 'seed_ecosistema_ia_course'),
+  ('0021', 'seed_lectura_critica_llanto'),
+  ('0022', 'live_classroom'),
+  ('0023', 'lab_quiz_interactivo'),
+  ('0024', 'course_forks'),
+  ('0025', 'shared_institution_course_fork'),
+  ('0026', 'cleanup_fork_enrollments'),
+  ('0027', 'workshop_access'),
+  ('0028', 'sync_institution_courses_access'),
+  ('0029', 'security_hardening'),
+  ('0030', 'institution_course_expiry'),
+  ('0031', 'course_draft_publish'),
+  ('0032', 'lectura_critica_5_modulos'),
+  ('0033', 'guided_live_sessions'),
+  ('0034', 'repair_ecosistema_ia_progress'),
+  ('0035', 'atomic_complete_course_module'),
+  ('0036', 'repair_fork_requirements'),
+  ('0037', 'course_certificates'),
+  ('0038', 'repair_ecosistema_ia_progress_v2'),
+  ('0039', 'presence_gate'),
+  ('0040', 'gate_module_content_server_side'),
+  ('0041', 'cross_institution_fork_clone'),
+  ('0042', 'presence_code_no_expiry'),
+  ('0043', 'certificate_hours'),
+  ('0044', 'module_availability_window'),
+  ('0045', 'quiz_attempts'),
+  ('0046', 'avatar_config'),
+  ('0047', 'live_session_cleanup'),
+  ('0048', 'analytics_capture'),
+  ('0049', 'analytics_rpcs'),
+  ('0050', 'closing_record'),
+  ('0051', 'clone_role'),
+  ('0052', 'clone_unit_plan'),
+  ('0053', 'clone_plan_chart'),
+  ('0054', 'clone_effectiveness_unit'),
+  ('0055', 'habilitar_pgvector'),
+  ('0056', 'corpus_normativo'),
+  ('0057', 'planes_estudio'),
+  ('0060', 'seed_curso_por_que_esa_respuesta'),
+  ('0061', 'live_session_closing_notes'),
+  ('0062', 'seed_matematicas_quiz_simulacro'),
+  ('0063', 'live_gate_matematicas'),
+  ('0064', 'llenar_pendientes_matematicas'),
+  ('0065', 'replicar_lenguaje'),
+  ('0066', 'replicar_sociales'),
+  ('0067', 'replicar_ciencias'),
+  ('0068', 'clone_plan_book_url'),
+  ('0069', 'banco_actividades'),
+  ('0070', 'quitar_preguntas_en_vivo'),
+  ('0071', 'bloques_solo_docente'),
+  ('0072', 'estructura_saber_diapositivas'),
+  ('0073', 'ciencias_en_tres_cursos'),
+  ('0074', 'nombre_laboratorio_ciencias'),
+  ('0075', 'rondas_banco_preguntas'),
+  ('0076', 'bitacora_resultados_saber'),
+  ('0077', 'bitacora_resultados_saber_todas_las_copias'),
+  ('0078', 'rondas_sociales'),
+  ('0079', 'bitacora_siempre_modulo_3'),
+  ('0080', 'rondas_matematicas_nuevo_banco'),
+  ('0081', 'llenar_pendientes_rutas_base'),
+  ('0082', 'versiones_de_ruta'),
+  ('0083', 'live_tiempo_por_pregunta'),
+  ('0084', 'equilibrio_competencias_saber'),
+  ('0085', 'ultima_sala_estudiante'),
+  ('0086', 'live_resultados_competencia'),
+  ('0087', 'live_resultados_al_terminar_ronda'),
+  ('0088', 'calendario_historial_comentarios'),
+  ('0089', 'rondas_matematicas_banco_rejilla'),
+  ('0090', 'informes_clase_en_vivo'),
+  ('0091', 'live_unirse_con_codigo'),
+  ('0092', 'bancos_opciones_en_texto'),
+  ('0093', 'bancos_ciencias_rejilla'),
+  ('0094', 'candado_clase_en_vivo_por_curso'),
+  ('0096', 'productos'),
+  ('0097', 'capacitacion_ceinfes_prepost'),
+  ('0098', 'capacitacion_mapa'),
+  ('0099', 'capacitacion_traza360'),
+  ('0100', 'capacitacion_simulacros'),
+  ('0101', 'capacitacion_genia_impulsa'),
+  ('0102', 'prepost_supervisores'),
+  ('0103', 'capacitacion_pensar_comerciales'),
+  ('0104', 'capacitacion_simulacros_consultores'),
+  ('0105', 'capacitacion_timy'),
+  ('0106', 'capacitacion_genia_construye_martes_prueba'),
+  ('0107', 'capacitacion_genia_construye_comerciales'),
+  ('0108', 'rendimiento_rls_indices')
+on conflict (version) do nothing;
+
+select count(*) as registradas from supabase_migrations.schema_migrations;

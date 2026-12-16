@@ -29,7 +29,7 @@ const pasos = [
   ['0055_habilitar_pgvector.sql',  path.join(MIG, '0055_habilitar_pgvector.sql')],
   ['0056_corpus_normativo.sql',    path.join(MIG, '0056_corpus_normativo.sql')],
   ['0057_planes_estudio.sql',      path.join(MIG, '0057_planes_estudio.sql')],
-  ['0058_bucket_corpus_normativo.sql', path.join(MIG, '0058_bucket_corpus_normativo.sql')],
+  ['0058_bucket_corpus_normativo.sql', path.join(MIG, '..', 'migraciones_sin_aplicar', '0058_bucket_corpus_normativo.sql')],
 ];
 
 console.log('\n=== APLICACIÓN ===');

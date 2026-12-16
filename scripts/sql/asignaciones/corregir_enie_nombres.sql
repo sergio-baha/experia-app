@@ -1,4 +1,4 @@
--- Corrige los nombres que se crearon sin Ñ (scripts/crear_estudiantes_andrea_albornoz.sql
+-- Corrige los nombres que se crearon sin Ñ (scripts/sql/asignaciones/crear_estudiantes_andrea_albornoz.sql
 -- los escribió en ASCII: "Castaneda", "Munoz"). Actualiza el perfil, los metadatos
 -- de la cuenta y las clases en vivo ya dadas (informes y ranking).
 -- Correr completo en el SQL Editor de Supabase.

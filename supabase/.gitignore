@@ -1,0 +1,5 @@
+# Estado local de la CLI de Supabase (enlace al proyecto, versión): no se versiona.
+.temp/
+.branches/
+# Secretos de las Edge Functions
+functions/.env

@@ -5,7 +5,7 @@
 --   Claves de la tabla del facilitador: entrada CBDADCABDCAB · salida BDACBADCBDAC.
 --   Producto Capacitación CEINFES (prueba por QR). Al final se asigna a las tutoras
 --   Andrea Albornoz y Katherine Bustos (la versión aplicada se lo dio a Andrea
---   Buitrago; lo corrigió scripts/reasignar_simulacros_consultores.sql).
+--   Buitrago; lo corrigió scripts/sql/asignaciones/reasignar_simulacros_consultores.sql).
 --
 -- Requiere 0096 y 0097. Idempotente. Ejecutar manual en el SQL Editor.
 

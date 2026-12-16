@@ -6,7 +6,7 @@ Cómo subir los PDF oficiales al bucket `corpus-normativo` (migración `0058`).
 
 **Dashboard de Supabase → Storage → `corpus-normativo`.**
 
-El bucket lo crea la migración `0058_bucket_corpus_normativo.sql`. Si no aparece
+El bucket lo crea la migración `supabase/migraciones_sin_aplicar/0058_bucket_corpus_normativo.sql` (sin aplicar: el agente está en pausa). Si no aparece
 en la lista, es que esa migración todavía no se ha corrido en el SQL Editor.
 
 Subes desde el dashboard, no desde la app: tu sesión de admin del proyecto no

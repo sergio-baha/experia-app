@@ -17,9 +17,9 @@ const db = await PGlite.create({ extensions: { pgcrypto } });
 await db.exec(read(path.join(HERE, 'prelude-clone.sql')));
 
 // La migración termina con un SELECT de diagnóstico; exec() lo tolera.
-await db.exec(read(path.join(MIG, '0059_efectividad_conteos_no_superan_total.sql')));
+await db.exec(read(path.join(MIG, '..', 'migraciones_sin_aplicar', '0059_efectividad_conteos_no_superan_total.sql')));
 console.log('\n=== APLICACIÓN ===\n  OK    0059 aplica');
-await db.exec(read(path.join(MIG, '0059_efectividad_conteos_no_superan_total.sql')));
+await db.exec(read(path.join(MIG, '..', 'migraciones_sin_aplicar', '0059_efectividad_conteos_no_superan_total.sql')));
 console.log('  OK    0059 es idempotente');
 
 const { rows: [g] } = await db.query(

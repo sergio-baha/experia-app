@@ -1,0 +1,29 @@
+# Revisión automática: en cada push y pull request compila la plataforma y corre eslint.
+# No publica nada (eso lo hace Cloudflare Pages por su cuenta): solo avisa en GitHub si
+# un cambio rompe la compilación o tiene errores de lint.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Lint (solo errores)
+        run: npm run lint:errors
+      - name: Compilar
+        run: npm run build
+        env:
+          # La compilación no se conecta a Supabase; valores de relleno para que Vite no quede con undefined.
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-placeholder

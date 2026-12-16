@@ -17,7 +17,7 @@ es corpus + prompt + evals.
 
 ## 1. Qué quedó APLICADO en producción ✅
 
-Verificado el 2026-08-20 con el diagnóstico de `scripts/verificar_0055_0057.sql`
+Verificado el 2026-08-20 con el diagnóstico de `scripts/sql/correcciones/verificar_0055_0057.sql`
 (bloque `[0]`): **18/18 chequeos en OK**.
 
 | Migración | Qué dejó |
@@ -28,7 +28,7 @@ Verificado el 2026-08-20 con el diagnóstico de `scripts/verificar_0055_0057.sql
 
 Las tres son aditivas: no tocan ninguna tabla preexistente.
 
-**Punto de retorno:** `scripts/rollback_0055_0057.sql` (destructivo, leer antes).
+**Punto de retorno:** `scripts/sql/correcciones/rollback_0055_0057.sql` (destructivo, leer antes).
 Existe porque el proyecto está en plan free y no hubo backup al aplicarlas.
 
 ---
@@ -38,17 +38,17 @@ Existe porque el proyecto está en plan free y no hubo backup al aplicarlas.
 Ambas pasan el arnés local (`scripts/test-migraciones/`), pero **nadie las ha
 corrido en el SQL Editor**:
 
-- **`0058_bucket_corpus_normativo.sql`** — bucket privado `corpus-normativo`
+- **`0058_bucket_corpus_normativo.sql`** (en `supabase/migraciones_sin_aplicar/`) — bucket privado `corpus-normativo`
   (solo PDF, 50 MB, lectura para autenticados, escritura solo `service_role`).
   Sin esto no se pueden subir los documentos.
-- **`0059_efectividad_conteos_no_superan_total.sql`** — *no es del agente*, pero
+- **`0059_efectividad_conteos_no_superan_total.sql`** (en `supabase/migraciones_sin_aplicar/`) — *no es del agente*, pero
   quedó pendiente en la misma sesión: impide que A+B+C+D de una pregunta supere
   el total de estudiantes de su sección en `clone_effectiveness`. Hoy esa regla
   solo vive en el navegador y se puede saltar. Incluye un `select` final que
   lista las filas ya guardadas que la violan.
 
 Al aplicar `0058`, correr después el bloque `[0]` de
-`scripts/verificar_0055_0057.sql` — tiene los chequeos 19–21 para el bucket.
+`scripts/sql/correcciones/verificar_0055_0057.sql` — tiene los chequeos 19–21 para el bucket.
 
 ---
 
@@ -130,8 +130,8 @@ mano en el SQL Editor; el arnés PGlite es lo que permite probarlas antes.
 | Archivo | Qué es |
 |---|---|
 | `supabase/migrations/0055`–`0059` | Las migraciones (0055–0057 aplicadas; 0058–0059 no) |
-| `scripts/verificar_0055_0057.sql` | Diagnóstico de 21 chequeos para correr en el SQL Editor |
-| `scripts/rollback_0055_0057.sql` | Deshacer (destructivo) |
+| `scripts/sql/correcciones/verificar_0055_0057.sql` | Diagnóstico de 21 chequeos para correr en el SQL Editor |
+| `scripts/sql/correcciones/rollback_0055_0057.sql` | Deshacer (destructivo) |
 | `scripts/test-migraciones/` | Arnés PGlite: aplica y prueba las migraciones sin tocar Supabase |
 | `scripts/data/inventario-corpus.csv` | Los 21 documentos con su ruta de destino |
 | `scripts/data/INVENTARIO-CORPUS.md` | Cómo y dónde subir los PDF |
