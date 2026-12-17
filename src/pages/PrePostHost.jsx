@@ -34,6 +34,37 @@ const card = { background: 'var(--white)', borderRadius: 16, border: '1px solid 
 const lbl = { fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1, display: 'block', marginBottom: 6 }
 const inp = { padding: '10px 12px', borderRadius: 10, border: '1.5px solid var(--border)', fontFamily: 'var(--font)', fontSize: 14, outline: 'none', width: '100%', boxSizing: 'border-box', background: 'var(--white)', color: 'var(--dark)' }
 
+// Selector de curso como lista (no <select>): los nombres son largos y el
+// desplegable nativo los cortaba. Con muchos cursos trae buscador y scroll.
+const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const CoursePicker = ({ courses, value, onChange }) => {
+  const [q, setQ] = React.useState('')
+  const list = q.trim() ? courses.filter(c => norm(c.name).includes(norm(q.trim()))) : courses
+  return (
+    <div>
+      {courses.length > 5 && (
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 Buscar curso…" style={{ ...inp, marginBottom: 8 }} />
+      )}
+      <div role="radiogroup" style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 2 }}>
+        {list.length === 0 && <div style={{ fontSize: 13, color: 'var(--muted)', padding: 8 }}>Ningún curso coincide.</div>}
+        {list.map(c => {
+          const on = c.id === value
+          return (
+            <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => onChange(c.id)}
+              style={{ textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'var(--font)', fontSize: 14, lineHeight: 1.35,
+                border: on ? '1.5px solid var(--purple)' : '1.5px solid var(--border)', background: on ? 'var(--purple-light, rgba(124,58,237,.08))' : 'var(--white)',
+                color: 'var(--dark)', fontWeight: on ? 700 : 500, display: 'flex', gap: 10, alignItems: 'flex-start', flexShrink: 0 }}>
+              <span aria-hidden style={{ width: 16, height: 16, borderRadius: '50%', flexShrink: 0, marginTop: 2, boxSizing: 'border-box',
+                border: on ? '5px solid var(--purple)' : '1.5px solid var(--border)' }} />
+              <span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{c.name}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // Cursos que esta persona puede dirigir: el admin, todos; el tutor, los asignados.
 const usePrepostCourses = () => {
   const courses = useStore(s => s.courses || [])
@@ -94,13 +125,11 @@ const SessionList = ({ onOpen }) => {
       )}
       {err && <div style={{ color: 'var(--error)', fontSize: 13, marginBottom: 12 }}>⚠️ {err}</div>}
 
-      <Modal open={showNew} onClose={() => setShowNew(false)} title="Nuevo grupo de capacitación" width={480}>
+      <Modal open={showNew} onClose={() => setShowNew(false)} title="Nuevo grupo de capacitación" width={560}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
             <label style={lbl}>Curso</label>
-            <select value={courseId} onChange={e => setCourseId(e.target.value)} style={inp}>
-              {courses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <CoursePicker courses={courses} value={courseId} onChange={setCourseId} />
           </div>
           <div>
             <label style={lbl}>Nombre del grupo</label>
